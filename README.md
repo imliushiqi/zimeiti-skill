@@ -6,7 +6,7 @@
 
 | Skill | 简介 |
 | --- | --- |
-| [catchy-title](skills/catchy-title/README.md) | 为帖子、文章或专栏分组拟标题，推荐其中 1–2 个并说明理由。 |
+| [catchy-title](skills/catchy-title/README.md) | 爆款标题生成：为帖子、文章或专栏分组拟标题，推荐其中 1–2 个并说明理由。 |
 
 ## 安装
 
