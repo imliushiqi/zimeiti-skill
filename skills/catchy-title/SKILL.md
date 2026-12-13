@@ -1,6 +1,7 @@
 ---
 name: catchy-title
 description: 爆款标题生成。当用户要给帖子、文章或专栏起标题、改标题或比较多个标题时使用。根据正文分组生成候选标题，推荐 1–2 个并说明理由。
+disable-model-invocation: true
 ---
 
 # 爆款标题生成
