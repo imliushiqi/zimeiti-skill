@@ -1,0 +1,466 @@
+"""Build/upload/push contract through the real CLI and a local HTTP adapter."""
+import base64
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+from test_rendering import Document, ROOT
+
+
+class CLIEnvironment(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="wxmp-artifacts-")
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+        self.note = self.directory / "note.md"
+        self.note.write_text("---\nwechat:\n  cover: cover.png\n---\n# 发布测试\n\n![配图](cover.png)\n\n```text\ncover.png 是日志中的路径\n```\n", encoding="utf-8")
+        (self.directory / "cover.png").write_bytes(b"cover-bytes")
+        self.requests = []
+        requests = self.requests
+
+        class API(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append((self.path, b""))
+                if self.path == "/health":
+                    self.reply(200, getattr(self.server, "health_response",
+                                            {"ok": True, "capabilities": ["cover_sheet", "comment"]}))
+                else:
+                    self.reply(404, {"error": "not found"})
+
+            def do_PUT(self):
+                data = self.rfile.read(int(self.headers["Content-Length"]))
+                requests.append((self.path, data))
+                response = {"url": "https://mmbiz.qpic.cn/image.png?x=1&y=2"} if self.path == "/publish/img" else {"media_id": "draft-test"}
+                status = 200
+                if self.path == "/publish/img" and hasattr(self.server, "image_response"):
+                    status, response = self.server.image_response(data)
+                elif self.path in ("/publish", "/publish/update") and hasattr(self.server, "draft_response"):
+                    status, response = self.server.draft_response
+                self.reply(status, response)
+
+            def reply(self, status, response):
+                body = json.dumps(response).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        self.api = HTTPServer(("127.0.0.1", 0), API)
+        self.worker = threading.Thread(target=self.api.serve_forever, daemon=True)
+        self.worker.start()
+        self.addCleanup(self.close_api)
+        self.env = {**os.environ, "WXMP_API_BASE": f"http://127.0.0.1:{self.api.server_port}",
+                    "WXMP_API_TOKEN": "test-api-token", "WXMP_STATE_DIR": str(self.directory / "state"),
+                    "HOME": str(self.directory)}
+
+    def install_skill(self):
+        self.installed = self.directory / "installed"
+        for name in ("scripts", "themes", "engine/diagram-assets"):
+            shutil.copytree(ROOT / name, self.installed / name)
+        for name in ("engine.mjs", "diagrams.bundle.mjs"):
+            shutil.copy2(ROOT / "engine" / name, self.installed / "engine" / name)
+        self.cli_path = self.installed / "scripts/wxpush.mts"
+
+    def close_api(self):
+        self.api.shutdown()
+        self.api.server_close()
+        self.worker.join(timeout=5)
+
+    def cli(self, command, note=None, *args, success=True):
+        positionals = [] if command == "doctor" else [str(note or self.note)]
+        result = subprocess.run(["node", str(getattr(self, "cli_path", ROOT / "scripts/wxpush.mts")), command,
+                                 *positionals, *args], env=self.env,
+                                capture_output=True, text=True, timeout=30)
+        if success:
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        else:
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result
+
+    @property
+    def run_dir(self):
+        return (self.directory / "state/output/latest").resolve()
+
+
+class ArtifactTests(CLIEnvironment):
+    def test_explicit_output_upload_and_push_use_the_built_article(self):
+        out = self.directory / "explicit"
+        self.cli("build", self.note, "--out", str(out))
+        self.cli("upload")
+        self.cli("upload")
+        self.cli("push")
+        self.assertEqual([path for path, _ in self.requests], ["/publish/img", "/health", "/publish"])
+        html = (out / "article.html").read_text()
+        self.assertEqual(Document(html).first("img").attrs["src"], "https://mmbiz.qpic.cn/image.png?x=1&y=2")
+        payload = json.loads(self.requests[-1][1])
+        self.assertEqual(payload["content"], html)
+        self.assertIn("cover_base64", payload)
+        self.assertNotIn("covers", payload)
+        self.assertIn("![配图](cover.png)", self.note.read_text())
+        self.assertIn("cover.png 是日志中的路径", (out / "article.md").read_text())
+
+    def test_no_implicit_cover_even_with_matching_old_config_and_body_image(self):
+        title = "标题"
+        slug = hashlib.md5(title.encode()).hexdigest()[:8]
+        (self.directory / f"{slug}.png").write_bytes(b"legacy")
+        config = self.directory / ".config/skills/publish-to-wxmp/config.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"cover_dir": str(self.directory)}))
+        for front in ("", "---\nwechat:\n  cover: missing.png\n---\n"):
+            self.note.write_text(front + f"# {title}\n\n![正文](cover.png)\n")
+            self.cli("build")
+            self.cli("upload")
+            self.requests.clear()
+            for args in ((), ("--update", "--media-id", "existing")):
+                error = self.cli("push", self.note, *args, success=False).stderr
+                self.assertIn("wechat.cover", error)
+            self.assertEqual(self.requests, [])
+
+    def test_push_cover_flags_replace_the_whole_group_only_for_this_push(self):
+        original = "---\nwechat:\n  cover: lead.png\n  secondary_cover: square.png\n---\n# 标题\n"
+        self.note.write_text(original)
+        for name in ("lead", "square", "本次 封面"):
+            (self.directory / (name + ".png")).write_bytes(name.encode())
+        self.cli("build")
+        self.cli("upload")
+        chosen = "本次 封面.png"
+        encoded = "data:image/png;base64," + base64.b64encode("本次 封面".encode()).decode()
+        for flags, expected in [(("--cover", chosen), {"cover_base64": encoded}),
+                                (("--cover-sheet", chosen), {"cover_sheet_base64": encoded}),
+                                (("--cover", chosen, "--secondary-cover", "square.png"),
+                                 {"covers": {"lead": encoded, "secondary": "data:image/png;base64,c3F1YXJl"}})]:
+            for mode in ((), ("--update",)):
+                self.cli("push", self.note, *mode, *flags)
+                payload = json.loads(self.requests[-1][1])
+                self.assertEqual({k: payload[k] for k in ("cover_base64", "covers", "cover_sheet_base64") if k in payload}, expected)
+        self.cli("push", self.note, "--update")
+        self.assertEqual(json.loads(self.requests[-1][1])["covers"]["lead"], "data:image/png;base64,bGVhZA==")
+        self.assertEqual(self.note.read_text(), original)
+
+    def test_invalid_override_never_uses_the_copy(self):
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        for flags in [("--cover",), ("--cover", "--update"), ("--cover", "missing.png"),
+                      ("--secondary-cover", "cover.png"), ("--cover-sheet", "cover.png", "--cover", "cover.png")]:
+            with self.subTest(flags=flags):
+                self.cli("push", self.note, *flags, "--media-id", "existing", success=False)
+        self.assertEqual(self.requests, [])
+
+    def render_sheet_handoff(self):
+        renderer = ROOT.parent / "wxmp-cover/scripts/render.mjs"
+        result = subprocess.run(["node", str(renderer), "--lead", "项目复盘", "--line", "三步", "--line", "复盘法",
+                                 "--output-dir", str(self.directory / "100% 封面")],
+                                env=self.env, capture_output=True, text=True, check=True, timeout=20)
+        return json.loads(result.stdout)["wechat"]
+
+    def test_doctor_reports_sheet_capability_for_the_effective_api_base(self):
+        config = self.directory / ".config/skills/publish-to-wxmp/config.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"api_base": self.env["WXMP_API_BASE"] + "/different-server"}))
+        for health, expected in [({"ok": True}, "not advertised"),
+                                 ({"ok": True, "capabilities": ["cover_sheet"]}, "ok")]:
+            with self.subTest(health=health):
+                self.api.health_response = health
+                output = self.cli("doctor").stdout
+                self.assertIn("server health: ok", output)
+                self.assertIn(f"server cover_sheet: {expected}", output)
+                self.assertIn("doctor: PASS", output)
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/health"])
+
+    def test_legacy_sheet_rejection_explains_server_upgrade_without_retrying(self):
+        sheet = self.render_sheet_handoff()["cover_sheet"]
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        for flags, reason in [((), "missing field: cover_base64"),
+                              (("--update", "--media-id", "existing"), "missing or invalid cover_base64")]:
+            with self.subTest(reason=reason):
+                self.api.draft_response = (400, {"error": reason})
+                failure = self.cli("push", self.note, *flags, "--cover-sheet", sheet, success=False)
+                self.assertIn(reason, failure.stderr)
+                self.assertIn("update wxmp-server", failure.stderr)
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        self.assertNotIn("update wxmp-server", self.cli("push", success=False).stderr)
+
+    def test_push_and_update_take_the_default_wxmp_cover_handoff(self):
+        fields = self.render_sheet_handoff()
+        self.note.write_text("---\nwechat:\n" + "".join(f"  {k}: {v}\n" for k, v in fields.items()) + "---\n# 标题\n")
+        original = Path(fields["cover_sheet"]).read_bytes()
+        self.cli("build")
+        self.cli("upload")
+        self.cli("push")
+        self.cli("push", self.note, "--update")
+        self.assertEqual([path for path, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        for _, data in [r for r in self.requests if r[0] != "/health"]:
+            payload = json.loads(data)
+            header, encoded = payload["cover_sheet_base64"].split(",", 1)
+            self.assertEqual(header, "data:image/png;base64")
+            self.assertEqual(base64.b64decode(encoded), original)
+            self.assertNotIn("cover_base64", payload)
+            self.assertNotIn("covers", payload)
+
+    def test_push_and_update_send_both_explicit_covers(self):
+        self.note.write_text("---\nwechat:\n  cover: lead.png\n  secondary_cover: 次条.png\n---\n# 标题\n")
+        (self.directory / "lead.png").write_bytes(b"lead")
+        (self.directory / "次条.png").write_bytes(b"square")
+        self.cli("build")
+        self.cli("upload")
+        self.cli("push")
+        self.cli("push", self.note, "--update")
+        self.assertEqual([path for path, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        for _, data in [r for r in self.requests if r[0] != "/health"]:
+            payload = json.loads(data)
+            self.assertEqual(payload.get("covers"), {
+                "lead": "data:image/png;base64,bGVhZA==",
+                "secondary": "data:image/png;base64,c3F1YXJl",
+            })
+            # Older servers must reject a pair instead of silently using just its lead.
+            self.assertNotIn("cover_base64", payload)
+
+    def test_missing_or_conflicting_sheet_is_not_replaced_by_another_cover(self):
+        for extra in ["", "  cover: cover.png\n", "  secondary_cover: cover.png\n"]:
+            with self.subTest(extra=extra):
+                self.note.write_text("---\nwechat:\n  cover_sheet: missing.png\n" + extra +
+                                     "---\n# 标题\n\n![配图](cover.png)\n")
+                self.cli("build")
+                self.cli("upload")
+                self.requests.clear()
+                error = self.cli("push", success=False).stderr
+                self.assertIn("cannot be combined" if extra else "requires a file", error)
+                self.assertIn("wechat.cover_sheet", error)
+                self.assertEqual(self.requests, [])
+
+    def test_explicit_pair_never_substitutes_a_missing_file(self):
+        self.note.write_text("---\nwechat:\n  cover: lead.png\n  secondary_cover: square.png\n---\n"
+                             "# 标题\n\n![可回退的首图](cover.png)\n")
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        (self.directory / "lead.png").write_bytes(b"lead")
+        self.assertIn("wechat.secondary_cover", self.cli("push", success=False).stderr)
+        (self.directory / "lead.png").unlink()
+        (self.directory / "square.png").write_bytes(b"square")
+        self.assertIn("wechat.cover", self.cli("push", success=False).stderr)
+        self.assertEqual(self.requests, [])
+
+    def test_upload_preserves_image_captions_and_encoded_html_urls(self):
+        self.note.write_text('# 标题\n\n![cover.png](cover.png)\n\n<img alt="其他" src="image&#38;name.png">\n')
+        (self.directory / "image&name.png").write_bytes(b"other-image")
+        self.cli("build")
+        self.cli("upload")
+        markdown = (self.run_dir / "article.md").read_text()
+        self.assertIn("![cover.png](https://", markdown)
+        html = (self.run_dir / "article.html").read_text()
+        self.assertTrue(all(e.attrs["src"].startswith("https://") for e in Document(html).elements if e.tag == "img"))
+
+    def test_partial_upload_blocks_drafts_and_retry_reuses_first_image(self):
+        self.note.write_text(self.note.read_text() + "\n![第二张](second.png)\n")
+        (self.directory / "second.png").write_bytes(b"second-bytes")
+        attempts = []
+        cdn = "https://mmbiz.qpic.cn/"
+
+        def respond(data):
+            name = "second" if b"second-bytes" in data else "first"
+            attempts.append(name)
+            if name == "second" and attempts.count(name) == 1:
+                return 503, {"error": "retry"}
+            return 200, {"url": cdn + name + ".png"}
+
+        self.api.image_response = respond
+        self.cli("build")
+        self.cli("upload", success=False)
+        for mode in ((), ("--update", "--media-id", "existing")):
+            self.assertIn("upload", self.cli("push", self.note, *mode, success=False).stderr)
+        self.assertEqual([p for p, _ in self.requests], ["/publish/img"] * 2)
+        self.cli("upload")
+        self.cli("push")
+        self.assertEqual(attempts, ["first", "second", "second"])
+        html = (self.run_dir / "article.html").read_text()
+        self.assertEqual(json.loads(self.requests[-1][1])["content"], html)
+        self.assertEqual([e.attrs["src"] for e in Document(html).elements if e.tag == "img"],
+                         [cdn + "first.png", cdn + "second.png"])
+        md = (self.run_dir / "article.md").read_text()
+        self.assertIn(f"![配图]({cdn}first.png)", md)
+        self.assertIn(f"![第二张]({cdn}second.png)", md)
+
+    def test_existing_v1_uploaded_run_remains_pushable(self):
+        self.cli("build")
+        run = self.run_dir
+        # Recreate the prior on-disk contract; reuse the installed theme's fingerprint.
+        theme = json.loads((run / "build.json").read_text())["theme"]
+        record = {"version": 1, "state": "uploaded", "notePath": str(self.note.resolve()),
+                  "sourceHash": hashlib.sha256(self.note.read_bytes()).hexdigest(),
+                  "theme": theme, "images": [{"src": "cover.png", "baseDir": str(self.directory)}]}
+        (run / "build.json").write_text(json.dumps(record))
+        html = '<img src="https://mmbiz.qpic.cn/prior.png">'
+        (run / "article.html").write_text(html)
+        (run / "article.md").write_text('![配图](https://mmbiz.qpic.cn/prior.png)')
+        self.cli("push")
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
+        self.assertEqual(json.loads(self.requests[1][1])["content"], html)
+
+    def test_explicit_latest_alias_resolves_to_the_real_output_directory(self):
+        self.cli("build")
+        previous = self.run_dir
+        latest = self.directory / "state/output/latest"
+        self.cli("build", self.note, "--out", str(latest))
+        self.assertEqual(latest.resolve(), previous)
+        self.cli("upload")
+        self.assertEqual(len(self.requests), 1)
+
+    def test_output_directory_cannot_overwrite_the_source_article(self):
+        note = self.directory / "article.md"
+        original = "---\ncustom: keep\n---\n# 原笔记\n"
+        note.write_text(original)
+        self.cli("build", note, "--out", str(self.directory), success=False)
+        self.assertEqual(note.read_text(), original)
+
+    def test_wrong_note_and_changed_input_are_rejected_before_network(self):
+        self.cli("build")
+        other = self.directory / "other.md"
+        other.write_text(self.note.read_text())
+        for command in ("upload", "push", "preview"):
+            with self.subTest(command=command):
+                result = self.cli(command, other, success=False)
+                self.assertIn("another note", result.stderr)
+        self.note.write_text(self.note.read_text() + "\nchanged\n")
+        for command in ("upload", "push", "preview"):
+            result = self.cli(command, success=False)
+            self.assertIn("build", result.stderr)
+        self.assertEqual(self.requests, [])
+
+    def test_doctor_reports_comment_capability(self):
+        for health, expected in [({"ok": True}, "not advertised"),
+                                 ({"ok": True, "capabilities": ["cover_sheet"]}, "not advertised"),
+                                 ({"ok": True, "capabilities": ["cover_sheet", "comment"]}, "ok")]:
+            with self.subTest(health=health):
+                self.api.health_response = health
+                output = self.cli("doctor").stdout
+                self.assertIn("server health: ok", output)
+                self.assertIn(f"server comment: {expected}", output)
+                self.assertIn("doctor: PASS", output)
+
+    def test_comment_precedence_and_flags_on_create_and_update(self):
+        config = self.directory / ".config/skills/publish-to-wxmp/config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+
+        def write_note(comment_line=""):
+            self.note.write_text(f"---\nwechat:\n  cover: cover.png\n{comment_line}---\n# 标题\n")
+
+        # 1. Default all (with /health check)
+        write_note()
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        self.cli("push")
+        self.cli("push", self.note, "--update")
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        for _, data in [r for r in self.requests if r[0] != "/health"]:
+            payload = json.loads(data)
+            self.assertEqual(payload["need_open_comment"], 1)
+            self.assertEqual(payload["only_fans_can_comment"], 0)
+
+        # 2. config.json comment: off overrides default (no /health call)
+        config.write_text(json.dumps({"comment": "off"}))
+        self.requests.clear()
+        self.cli("push")
+        self.cli("push", self.note, "--update")
+        self.assertEqual([p for p, _ in self.requests], ["/publish", "/publish/update"])
+        for _, data in self.requests:
+            payload = json.loads(data)
+            self.assertEqual(payload["need_open_comment"], 0)
+            self.assertEqual(payload["only_fans_can_comment"], 0)
+
+        # 3. config.json comment: fans overrides default
+        config.write_text(json.dumps({"comment": "fans"}))
+        self.requests.clear()
+        self.cli("push")
+        self.cli("push", self.note, "--update")
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        for _, data in [r for r in self.requests if r[0] != "/health"]:
+            payload = json.loads(data)
+            self.assertEqual(payload["need_open_comment"], 1)
+            self.assertEqual(payload["only_fans_can_comment"], 1)
+
+        # 4. front-matter wechat.comment: all overrides config.json off
+        config.write_text(json.dumps({"comment": "off"}))
+        write_note("  comment: all\n")
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        self.cli("push")
+        self.cli("push", self.note, "--update")
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        for _, data in [r for r in self.requests if r[0] != "/health"]:
+            payload = json.loads(data)
+            self.assertEqual(payload["need_open_comment"], 1)
+            self.assertEqual(payload["only_fans_can_comment"], 0)
+
+        # 5. CLI --comment off overrides front-matter all & config (no /health call)
+        self.requests.clear()
+        self.cli("push", self.note, "--comment", "off")
+        self.cli("push", self.note, "--update", "--comment", "off")
+        self.assertEqual([p for p, _ in self.requests], ["/publish", "/publish/update"])
+        for _, data in self.requests:
+            payload = json.loads(data)
+            self.assertEqual(payload["need_open_comment"], 0)
+            self.assertEqual(payload["only_fans_can_comment"], 0)
+
+        # 6. CLI --comment fans overrides default
+        config.unlink()
+        write_note()
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        self.cli("push", self.note, "--comment", "fans")
+        self.cli("push", self.note, "--update", "--comment", "fans")
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+        for _, data in [r for r in self.requests if r[0] != "/health"]:
+            payload = json.loads(data)
+            self.assertEqual(payload["need_open_comment"], 1)
+            self.assertEqual(payload["only_fans_can_comment"], 1)
+
+    def test_comment_enabled_rejected_when_server_lacks_capability(self):
+        self.api.health_response = {"ok": True, "capabilities": ["cover_sheet"]}
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        for flags in ((), ("--comment", "all"), ("--update", "--media-id", "existing", "--comment", "fans")):
+            with self.subTest(flags=flags):
+                failure = self.cli("push", self.note, *flags, success=False)
+                self.assertIn("update wxmp-server", failure.stderr)
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/health", "/health"])
+        self.requests.clear()
+        self.cli("push", self.note, "--comment", "off")
+        self.cli("push", self.note, "--update", "--media-id", "existing", "--comment", "off")
+        self.assertEqual([p for p, _ in self.requests], ["/publish", "/publish/update"])
+
+    def test_invalid_comment_mode_rejected_before_network(self):
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        err = self.cli("push", self.note, "--comment", "yes", success=False).stderr
+        self.assertIn("comment", err)
+        self.note.write_text("---\nwechat:\n  cover: cover.png\n  comment: true\n---\n# 标题\n")
+        self.cli("build")
+        self.cli("upload")
+        self.requests.clear()
+        err = self.cli("push", success=False).stderr
+        self.assertIn("comment", err)
+        self.assertEqual(self.requests, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
