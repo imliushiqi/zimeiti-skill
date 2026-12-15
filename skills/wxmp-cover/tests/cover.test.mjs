@@ -88,7 +88,7 @@ test('a named theme changes the actual PNG palette and selects a weighted font f
   const sansPath = fileURLToPath(new URL('../assets/SourceHanSansCN-Bold.otf', import.meta.url));
   configure({mode: 'lead', theme: 'custom', themes: {
     custom: { ...palette, fontFiles: {'700': sansPath}, fontWeight: 700 },
-    serif: palette,
+    serif: { ...palette, fontWeight: 900 },
   }});
   const [file] = render(...titles).files;
   const png = PNG.sync.read(fs.readFileSync(file.png));
@@ -96,14 +96,82 @@ test('a named theme changes the actual PNG palette and selects a weighted font f
   const cream = (r,g,b) => r === 255 && g === 241 && b === 219;
   assert.ok(inkBox(png, cream).count > 1000);
   assert.ok(inkBox(png, (r,g,b) => r === 181 && g === 75 && b === 49).count > 500);
-  const other = PNG.sync.read(fs.readFileSync(render('--theme', 'serif', ...titles).files[0].png));
+  const serif = render('--theme', 'serif', ...titles);
+  assert.equal(serif.theme, 'serif');
+  assert.equal(path.basename(serif.fontFile), 'SourceHanSerifCN-Heavy.otf');
+  const other = PNG.sync.read(fs.readFileSync(serif.files[0].png));
   assert.notEqual(inkBox(png, cream).count, inkBox(other, cream).count, 'changing only the font must change the painted text');
-  const slate = render('--theme', 'slate-sans', ...titles);
-  assert.equal(slate.theme, 'slate-sans');
 });
 
-const white = (r, g, b) => Math.min(r, g, b) > 235;
-const orange = (r, g, b) => r === 224 && g === 58 && b === 0;
+function rgb(hex) {
+  const [red, green, blue] = Buffer.from(hex, 'hex');
+  return (r, g, b) => r === red && g === green && b === blue;
+}
+
+const inkColor = rgb('291217');
+const barColor = rgb('FFD596');
+const fontThemes = { sans: { fontWeight: 700 }, serif: { fontWeight: 900 } };
+
+test('an offline install renders all five advertised palettes and defaults to coral-press', t => {
+  const { render, run, config } = environment(t, { standalone: true });
+  const help = run('--help').stdout;
+  const defaults = render(...titles);
+  assert.equal(defaults.theme, 'coral-press');
+  assert.equal(render('--resolve').theme, 'coral-press');
+  for (const [name, weight, light, base, ink, bar] of [
+    ['apricot-ink', 900, 'FFF9EB', 'F8F1E0', '162D54', 'FFB348'],
+    ['ultraviolet', 700, '38255F', '100C20', 'F9F7FF', '7745D3'],
+    ['mint-lime', 700, 'E9F9E6', 'BFE9D8', '0D392E', 'A0DA4F'],
+    ['coral-press', 700, 'FF694F', 'FF694F', '291217', 'FFD596'],
+    ['bronze-ink', 900, '322C26', '141316', 'FFF1CF', '88571E'],
+  ]) {
+    assert.ok(help.includes(name), name);
+    const result = render('--theme', name, ...titles);
+    assert.equal(result.theme, name);
+    assert.equal(result.fontWeight, weight);
+    const bytes = fs.readFileSync(result.wechat.cover_sheet);
+    if (name === 'coral-press') assert.deepEqual(bytes, fs.readFileSync(defaults.wechat.cover_sheet));
+    const png = PNG.sync.read(bytes);
+    const pixel = (x, y) => {
+      const offset = 4 * (y * png.width + x);
+      return png.data.toString('hex', offset, offset + 3).toUpperCase();
+    };
+    assert.equal(pixel(0, 399), base, name);
+    assert.equal(pixel(470, 48), light, name);
+    assert.ok(inkBox(png, rgb(ink)).count > 1000, name);
+    assert.ok(inkBox(png, rgb(bar)).count > 500, name);
+  }
+  assert.equal(fs.existsSync(config), false);
+});
+
+test('explicit theme beats config; custom styles coexist with built-ins without changing the default', t => {
+  const { render, configure, run } = environment(t);
+  const example = JSON.parse(fs.readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'));
+  configure(example);
+  assert.equal(render('--resolve').theme, 'coral-press');
+  assert.equal(render('--check', '--theme', 'mint-lime', ...titles).theme, 'mint-lime');
+  const demo = example.themes['my-coral'];
+  const custom = render('--theme', 'my-coral', ...titles);
+  assert.equal(custom.fontWeight, demo.fontWeight);
+  const sheet = PNG.sync.read(fs.readFileSync(custom.wechat.cover_sheet));
+  for (const field of ['light', 'base', 'ink', 'bar']) {
+    assert.match(demo[field], /^#[0-9a-f]{6}$/i, field);
+    assert.ok(inkBox(sheet, rgb(demo[field].slice(1))).count > 0, field);
+  }
+
+  configure({ theme: 'bronze-ink', themes: { 'bronze-ink': { bar: '#AA4411' } } });
+  const chosen = render(...titles);
+  assert.equal(chosen.theme, 'bronze-ink');
+  assert.equal(chosen.fontWeight, 900);
+  const png = PNG.sync.read(fs.readFileSync(chosen.wechat.cover_sheet));
+  assert.ok(inkBox(png, rgb('AA4411')).count > 500);
+  assert.ok(inkBox(png, rgb('FFF1CF')).count > 1000);
+  assert.equal(render('--resolve', '--theme', 'ultraviolet').theme, 'ultraviolet');
+  assert.equal(render('--resolve').theme, 'bronze-ink');
+  const unknown = run('--resolve', '--theme', 'unknown');
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /unknown theme/);
+});
 
 test('bad settings and unavailable fonts give actionable errors, never a silent fallback', t => {
   const { configure, config, run, tmp } = environment(t);
@@ -114,6 +182,7 @@ test('bad settings and unavailable fonts give actionable errors, never a silent 
     [{ink: 'white'}, /ink.*RRGGBB/],
     [{fontFile: 'misspelled.otf'}, /fontFile/],
     [{fontFiles: null}, /fontFiles/],
+    [{preset: 'legacy'}, /preset/],
   ]) {
     configure({theme: 'brand', themes: {brand: theme}});
     const result = run(...titles);
@@ -161,7 +230,7 @@ test('headlines render as a local SVG and a 940 × 400 PNG with centered ink ove
   assert.match(fs.readFileSync(f.svg, 'utf8'), /<svg\b/);
   const png = PNG.sync.read(fs.readFileSync(f.png));
   assert.deepEqual([png.width, png.height], [940, 400]);
-  const ink = inkBox(png, white), bar = inkBox(png, orange);
+  const ink = inkBox(png, inkColor), bar = inkBox(png, barColor);
   assert.ok(ink.count > 1000 && bar.count > 500);
   assert.ok(ink.left >= 75 && ink.right < 865 && ink.bottom - ink.top >= 84);
   const bottom = Math.max(ink.bottom, bar.bottom);
@@ -194,7 +263,7 @@ test('single keeps both lines and the accent intact when center-cropped from 940
     assert.deepEqual([png.width, png.height], [940, 400]);
     const [square] = render('--mode', 'secondary', ...lineArgs).files;
     const crop = PNG.sync.read(fs.readFileSync(square.png));
-    for (const match of [white, orange]) {
+    for (const match of [inkColor, barColor]) {
       const a = inkBox(png, match), b = inkBox(crop, match);
       assert.ok(a.count > 100);
       assert.deepEqual({...a, left: a.left - 270, right: a.right - 270}, b);
@@ -257,16 +326,17 @@ test('an explicit pair and a standalone secondary use the same balanced multi-li
   assert.deepEqual(bytes, fs.readFileSync(pair[1].png));
   const png = PNG.sync.read(bytes);
   assert.deepEqual([png.width, png.height], [400, 400]);
-  const ink = inkBox(png, white), bar = inkBox(png, orange);
+  const ink = inkBox(png, inkColor), bar = inkBox(png, barColor);
   assert.ok(ink.left >= 42 && ink.right < 358 && ink.top >= 60 && ink.bottom < 340);
   assert.ok(ink.top < bar.top && bar.bottom < ink.bottom - 60);
   // A clear (ink-free) gap separates the two lines below the first-line accent.
-  assert.equal(rowInkCount(png, bar.bottom + 6, white), 0);
-  assert.ok(Array.from({length: 100}, (_,i) => rowInkCount(png, bar.bottom + 14 + i, white)).some(n => n > 10));
+  assert.equal(rowInkCount(png, bar.bottom + 6, inkColor), 0);
+  assert.ok(Array.from({length: 100}, (_,i) => rowInkCount(png, bar.bottom + 14 + i, inkColor)).some(n => n > 10));
 });
 
 test('wider single-line leads stay strictly centered with safe margins, proportional accent bars, and mixed CJK/English legibility', t => {
-  const { render } = environment(t);
+  const { render, configure } = environment(t);
+  configure({ themes: fontThemes });
   const singleLineCases = [
     'MCP协议实战指南',
     'Claude Code 实战指南',
@@ -276,13 +346,12 @@ test('wider single-line leads stay strictly centered with safe margins, proporti
     '从 0 到 1：AI 提效 10x',
     '一二三四五六七八九十一二',
   ];
-  for (const theme of ['jade-serif', 'slate-sans']) {
-    const barColor = theme === 'jade-serif' ? orange : (r, g, b) => r === 173 && g === 72 && b === 30;
+  for (const theme of Object.keys(fontThemes)) {
     for (const copy of singleLineCases) {
       const [file] = render('--mode', 'lead', '--theme', theme, '--lead', copy).files;
       const png = PNG.sync.read(fs.readFileSync(file.png));
       assert.deepEqual([png.width, png.height], [940, 400]);
-      const ink = inkBox(png, white), bar = inkBox(png, barColor);
+      const ink = inkBox(png, inkColor), bar = inkBox(png, barColor);
       const bottom = Math.max(ink.bottom, bar.bottom);
       assert.ok(ink.left >= 70 && ink.right <= 870, `${theme} ${copy}: horizontal safe area (${ink.left}..${ink.right})`);
       assert.ok(Math.abs((ink.top + bottom) / 2 - 200) <= 2, `${theme} ${copy}: vertically centered at 50%H (${ink.top}..${bottom})`);
@@ -297,8 +366,9 @@ test('wider single-line leads stay strictly centered with safe margins, proporti
   }
 });
 
-test('mixed CJK/English two-line squares stay legible across both themes without penalizing Latin height or descenders', t => {
-  const { render } = environment(t);
+test('mixed CJK/English two-line squares stay legible across both bundled fonts without penalizing Latin height or descenders', t => {
+  const { render, configure } = environment(t);
+  configure({ themes: fontThemes });
   const squareCases = [
     ['Claude', '实战指南'],
     ['AI', '实操指南'],
@@ -315,32 +385,30 @@ test('mixed CJK/English two-line squares stay legible across both themes without
     ['vue', '性能优化'],
     ['git', '工作流'],
   ];
-  for (const theme of ['jade-serif', 'slate-sans']) {
-    const barColor = theme === 'jade-serif' ? orange : (r, g, b) => r === 173 && g === 72 && b === 30;
+  for (const theme of Object.keys(fontThemes)) {
     for (const lines of squareCases) {
       const args = ['--mode', 'secondary', '--theme', theme, ...lines.flatMap(l => ['--line', l])];
       const [file] = render(...args).files;
       assert.deepEqual(file.lines, lines);
       const png = PNG.sync.read(fs.readFileSync(file.png));
       assert.deepEqual([png.width, png.height], [400, 400]);
-      const ink = inkBox(png, white), bar = inkBox(png, barColor);
+      const ink = inkBox(png, inkColor), bar = inkBox(png, barColor);
       assert.ok(ink.left >= 42 && ink.right < 358, `${theme} ${lines.join('/')}: horizontal margins (${ink.left}..${ink.right})`);
       assert.ok(bar.left >= 48 && bar.right < 352, `${theme} ${lines.join('/')}: bar horizontal margins (${bar.left}..${bar.right})`);
       assert.ok(ink.top >= 60 && ink.bottom < 340, `${theme} ${lines.join('/')}: vertical margins (${ink.top}..${ink.bottom})`);
-      const bands = inkBands(png, white);
+      const bands = inkBands(png, inkColor);
       assert.equal(bands.length, 2, `${theme} ${lines.join('/')}: expected 2 distinct line bands, got ${bands.length}`);
       assert.ok(bar.top > bands[0].top && bar.bottom < bands[1].top - 6, `${theme} ${lines.join('/')}: accent bar stays behind line 1 and clear of line 2`);
     }
   }
 
   // Flat-stroke CJK lines (no vertical stems in "一二") render without false height rejection or oversizing.
-  for (const theme of ['jade-serif', 'slate-sans']) {
-    const barColor = theme === 'jade-serif' ? orange : (r, g, b) => r === 173 && g === 72 && b === 30;
+  for (const theme of Object.keys(fontThemes)) {
     const [flatSq] = render('--mode', 'secondary', '--theme', theme, '--line', '一二', '--line', '三四').files;
     const sqPng = PNG.sync.read(fs.readFileSync(flatSq.png));
-    const sqInk = inkBox(sqPng, white), sqBar = inkBox(sqPng, barColor);
+    const sqInk = inkBox(sqPng, inkColor), sqBar = inkBox(sqPng, barColor);
     assert.ok(sqInk.left >= 42 && sqInk.right < 358 && sqInk.top >= 44 && sqInk.bottom < 356);
-    assert.equal(rowInkCount(sqPng, sqBar.bottom + 6, white), 0);
+    assert.equal(rowInkCount(sqPng, sqBar.bottom + 6, inkColor), 0);
     assert.ok(sqInk.top < sqBar.top && sqInk.bottom > sqBar.bottom + 40);
   }
 
@@ -350,15 +418,15 @@ test('mixed CJK/English two-line squares stay legible across both themes without
   for (const [l1, l2] of [['OpenClaw', '深度评测'], ['AI Agent', '实战复盘']]) {
     const [file] = render('--mode', 'secondary', '--line', l1, '--line', l2).files;
     const png = PNG.sync.read(fs.readFileSync(file.png));
-    const bands = inkBands(png, white);
-    const bar = inkBox(png, orange);
+    const bands = inkBands(png, inkColor);
+    const bar = inkBox(png, barColor);
     assert.ok(bar.bottom <= bands[0].bottom + 2, `${l1}: accent bar (${bar.bottom}) must anchor at baseline, not sag below descender (${bands[0].bottom})`);
   }
 
   // Short lowercase or flat-glyph lines must not blow up to absurd giant font sizes on lead.
   for (const [copy, maxW] of [['seo', 260], ['一', 160]]) {
     const [file] = render('--mode', 'lead', '--lead', copy).files;
-    const ink = inkBox(PNG.sync.read(fs.readFileSync(file.png)), white);
+    const ink = inkBox(PNG.sync.read(fs.readFileSync(file.png)), inkColor);
     assert.ok(ink.right - ink.left < maxW, `${copy}: short lead must stay optically proportional, got width ${ink.right - ink.left}`);
   }
 });
@@ -375,7 +443,8 @@ function regionPixelCount(png, x0, y0, x1, y1, match) {
 }
 
 test('lead and sheet lead-panel stay centered for single-article pushes while clearing the WeChat 2-line floating title band', t => {
-  const { render } = environment(t);
+  const { render, configure } = environment(t);
+  configure({ themes: fontThemes });
   // Real WeChat multi-article lead cards (Android 864×370: 68.9%H = 276 px; desktop 370×157: 69.4%H = 278 px)
   // float a 2-line article title over the bottom ~31%H. Single-line leads centered at 50%H stay strictly at
   // y <= 263 px (>=13 px clear above Android 276 px) while remaining perfectly centered for single-article pushes.
@@ -394,15 +463,14 @@ test('lead and sheet lead-panel stay centered for single-article pushes while cl
     'git',
   ];
 
-  for (const theme of ['jade-serif', 'slate-sans']) {
-    const barColor = theme === 'jade-serif' ? orange : (r, g, b) => r === 173 && g === 72 && b === 30;
+  for (const theme of Object.keys(fontThemes)) {
     for (const copy of leadScenarios) {
       const [file] = render('--mode', 'lead', '--theme', theme, '--lead', copy).files;
       const png = PNG.sync.read(fs.readFileSync(file.png));
-      const ink = inkBox(png, white), bar = inkBox(png, barColor);
+      const ink = inkBox(png, inkColor), bar = inkBox(png, barColor);
       const top = Math.min(ink.top, bar.top), bottom = Math.max(ink.bottom, bar.bottom);
       assert.ok(Math.abs((top + bottom) / 2 - 200) <= 2, `${theme} ${copy}: must be vertically centered at 50%H (${top}..${bottom})`);
-      const textInTitleZone = regionPixelCount(png, 0, safeClearanceY, 940, 400, white);
+      const textInTitleZone = regionPixelCount(png, 0, safeClearanceY, 940, 400, inkColor);
       const barInTitleZone = regionPixelCount(png, 0, safeClearanceY, 940, 400, barColor);
       assert.equal(textInTitleZone, 0, `${theme} ${copy}: text intruded into WeChat title overlay zone (${textInTitleZone} px at y >= ${safeClearanceY})`);
       assert.equal(barInTitleZone, 0, `${theme} ${copy}: accent bar intruded into WeChat title overlay zone (${barInTitleZone} px at y >= ${safeClearanceY})`);
@@ -415,9 +483,9 @@ test('lead and sheet lead-panel stay centered for single-article pushes while cl
       '--line', 'Claude', '--line', '实战指南',
     ).files;
     const sheet = PNG.sync.read(fs.readFileSync(sheetFile.png));
-    assert.equal(regionPixelCount(sheet, 0, safeClearanceY, 940, 400, white), 0, `${theme} sheet lead text must clear title zone`);
+    assert.equal(regionPixelCount(sheet, 0, safeClearanceY, 940, 400, inkColor), 0, `${theme} sheet lead text must clear title zone`);
     assert.equal(regionPixelCount(sheet, 0, safeClearanceY, 940, 400, barColor), 0, `${theme} sheet lead bar must clear title zone`);
-    assert.ok(regionPixelCount(sheet, 940, 260, 1340, 340, white) > 100, `${theme} sheet secondary panel stays vertically balanced`);
+    assert.ok(regionPixelCount(sheet, 940, 260, 1340, 340, inkColor) > 100, `${theme} sheet secondary panel stays vertically balanced`);
   }
 });
 
@@ -430,11 +498,11 @@ test('resolve reports effective mode and required slots from config without writ
   assert.equal(def.needsLine, true);
   assert.deepEqual(def.panels.map(p => p.panel), ['lead', 'secondary']);
 
-  configure({ mode: '头条', theme: 'slate-sans' });
+  configure({ mode: '头条', theme: 'serif', themes: fontThemes });
   const leadOnly = render('--resolve');
   assert.equal(leadOnly.mode, 'lead');
   assert.equal(leadOnly.configExists, true);
-  assert.equal(leadOnly.theme, 'slate-sans');
+  assert.equal(leadOnly.theme, 'serif');
   assert.equal(leadOnly.needsLead, true);
   assert.equal(leadOnly.needsLine, false);
   assert.deepEqual(leadOnly.panels.map(p => p.panel), ['lead']);

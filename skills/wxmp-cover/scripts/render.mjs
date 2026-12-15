@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { settings, uiFontFile } from './settings.mjs';
+import { builtInThemeNames, defaultTheme, settings, uiFontFile } from './settings.mjs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import opentype from '../vendor/opentype.cjs';
@@ -58,6 +58,7 @@ async function main() {
   [--resolve | --check | --preview-on-fail]
   --lead 'FDE交付'               头条一行；sheet、lead、both 需要
   --line 'FDE' --line '交付'     次条/单图两行（各传一次 --line）；sheet、secondary、single、both 需要
+  --theme NAME                   内置主题：${builtInThemeNames.join('、')}（默认 ${defaultTheme}），也可使用自定义主题
   --resolve                      仅解析当前生效配置（模式、主题、所需槽位），不生成文件
   --check                        按排版规则检查文案并输出诊断 JSON，不生成文件
   --preview-on-fail              检查文案：合格直接渲染最终封面；不合格生成诊断预览图并输出问题说明

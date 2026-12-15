@@ -12,7 +12,7 @@ disable-model-invocation: true
    ```bash
    node "$SKILL_DIR/scripts/render.mjs" --resolve
    ```
-   - 若用户本次显式指定了 `--mode`、`--theme`、`--output-dir`，原样透传；**没指定的选项一律省略**，让命令读取 `~/.config/skills/wxmp-cover/config.json`（缺配置时按内置默认 `sheet`）。
+   - 若用户本次显式指定了 `--mode`、`--theme`、`--output-dir`，原样透传；**没指定的选项一律省略**，让命令读取 `~/.config/skills/wxmp-cover/config.json`。未配置时默认用 `sheet` 拼接和 `coral-press`（珊瑚印刷）。用户按中文名选主题时，对照 [内置主题](README.md#内置主题) 传入对应的 `--theme` 标识。
    - 根据返回 JSON 的 `mode`、`needsLead`、`needsLine`、`panels` 确定所需文案槽位：
      - `lead`（头条）：仅需 **头条词（固定 1 行）**，传一次 `--lead`
      - `secondary`（次条）或 `single`（单图居中裁方）：仅需 **方图短词（固定 2 行）**，各传一次 `--line`

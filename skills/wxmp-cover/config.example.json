@@ -1,14 +1,14 @@
 {
   "mode": "sheet",
-  "theme": "jade-serif",
+  "theme": "coral-press",
   "outputDir": "~/Pictures/wxmp-covers",
   "themes": {
-    "brand-blue": {
-      "preset": "slate-sans",
-      "light": "#35597C",
-      "base": "#102034",
-      "ink": "#FFF8EB",
-      "bar": "#A74B25"
+    "my-coral": {
+      "light": "#FFCEB8",
+      "base": "#F68070",
+      "ink": "#381923",
+      "bar": "#FFEFAD",
+      "fontWeight": 900
     }
   }
 }

@@ -7,7 +7,7 @@
 | Skill | 简介 |
 | --- | --- |
 | [catchy-title](skills/catchy-title/README.md) | 爆款标题生成：为帖子、文章或专栏分组拟标题，推荐其中 1–2 个并说明理由。 |
-| [wxmp-cover](skills/wxmp-cover/README.md) | 微信公众号文字封面生成：意向标题按规则校验（合格出图、不合格给预览图与诊断），仅给文章则分析核心意图并排序推荐待选；头条／次条／拼接按配置决定，字体与配色可配置，纯本地离线渲染。 |
+| [wxmp-cover](skills/wxmp-cover/README.md) | 微信公众号文字封面生成：意向标题按规则校验（合格出图、不合格给预览图与诊断），仅给文章则分析核心意图并排序推荐待选；头条／次条／拼接按配置决定，内置 [5 套主题](skills/wxmp-cover/README.md#内置主题)，支持自定义字体与配色，纯本地离线渲染。 |
 | [publish-to-wxmp](skills/publish-to-wxmp/README.md) | 把 Markdown 笔记排版发布到微信公众号草稿箱（本地渲染引擎 + Mermaid 离线成图 + 自定义主题 + 真实预览），群发由人工在后台完成。 |
 
 ## 安装
@@ -20,9 +20,9 @@ npx skills add imliushiqi/zimeiti-skill --skill wxmp-cover
 npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 ```
 
-不带 `--skill` 可交互式选择。`catchy-title` 无需配置；其余 skill 安装后按各自 README 配置：
+不带 `--skill` 可交互式选择。`catchy-title` 和 `wxmp-cover` 安装后即可使用。
 
-- [wxmp-cover 配置](skills/wxmp-cover/README.md#配置)（纯本地离线，无需发布服务）
+- [wxmp-cover 主题与效果图](skills/wxmp-cover/README.md#内置主题)：默认**珊瑚印刷**，另可选杏纸藏蓝、夜幕紫、薄荷青柠、乌金。[自定义配置](skills/wxmp-cover/README.md#配置)
 - [publish-to-wxmp 配置](skills/publish-to-wxmp/README.md#配置)（需配套服务端）
 
 ## 配置约定
