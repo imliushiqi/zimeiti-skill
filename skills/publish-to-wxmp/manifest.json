@@ -7,22 +7,39 @@
   "displayName": "Markdown 一键发公众号草稿",
   "description": "把 Markdown 笔记排版成公众号文章，Mermaid 图表离线成图，本地预览确认后推送到草稿箱；群发仍在公众号后台人工完成。",
   "examplePrompts": [
-    "帮我把 `复盘.md` 发到公众号草稿箱，主题用 default",
-    "这篇笔记里有两个 mermaid 流程图，帮我渲染成图再推草稿",
-    "用 wxmp-cover 给这篇做完封面了，接着用 publish-to-wxmp 推草稿",
-    "草稿想换成 geek-black 主题重排一遍，再给我看预览"
+    "/publish-to-wxmp `复盘.md` 发到公众号草稿箱，主题用 default",
+    "/publish-to-wxmp 这篇笔记里有两个 mermaid 流程图，渲染成图再推草稿",
+    "/publish-to-wxmp 封面用 wxmp-cover 刚生成的拼接图，接着推草稿",
+    "/publish-to-wxmp 换成 geek-black 主题重排一遍，先给我看预览"
   ],
   "itCanHelpYou": [
     "Markdown 一键排版为公众号原生 HTML，内置 4 套主题，支持自定义主题与配色",
     "正文 Mermaid 图表离线渲染成 PNG，无需浏览器或在线服务",
-    "本地真实预览确认后推送到草稿箱，支持新建和更新草稿"
+    "本地真实预览确认后推送到草稿箱，支持新建和更新草稿",
+    "配置了手动调用，默认不占用上下文，需要时用 /publish-to-wxmp 显式触发"
   ],
   "dependsOn": [],
   "changelog": "首个版本：本地排版引擎与 4 套内置主题、Mermaid 离线成图、构建新鲜度校验、本地预览、草稿新建与更新、配套 wxmp-server 部署说明。",
   "runEvents": [
-    { "key": "doctor_passed", "name": "环境检查通过", "when": "doctor 通过环境、配置与服务可达性检查后" },
-    { "key": "note_adapted", "name": "发布副本就绪", "when": "发布副本完成引用适配与脱敏、素材可解析后" },
-    { "key": "article_previewed", "name": "排版预览确认", "when": "build、upload、preview 完成且用户确认渲染结果后" },
-    { "key": "draft_pushed", "name": "草稿已推送", "when": "push 返回草稿 media_id 后" }
+    {
+      "key": "doctor_passed",
+      "name": "环境检查通过",
+      "when": "doctor 通过环境、配置与服务可达性检查后"
+    },
+    {
+      "key": "note_adapted",
+      "name": "发布副本就绪",
+      "when": "发布副本完成引用适配与脱敏、素材可解析后"
+    },
+    {
+      "key": "article_previewed",
+      "name": "排版预览确认",
+      "when": "build、upload、preview 完成且用户确认渲染结果后"
+    },
+    {
+      "key": "draft_pushed",
+      "name": "草稿已推送",
+      "when": "push 返回草稿 media_id 后"
+    }
   ]
 }
