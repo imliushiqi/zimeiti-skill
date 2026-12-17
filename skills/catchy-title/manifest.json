@@ -1,0 +1,28 @@
+{
+  "code": "catchy-title",
+  "version": "0.1.0",
+  "type": "skill",
+  "source": "生财 SkillHub",
+  "url": "https://scys.com/skillhub/skills/skl_catchy-title",
+  "displayName": "爆款标题生成",
+  "description": "根据帖子、文章或专栏正文，从不同角度分组拟标题，推荐 1–2 个并说明理由；只使用正文里找得到依据的数字和经历。",
+  "examplePrompts": [
+    "/catchy-title 给这篇副业选型复盘起几个标题，读者是在职新手",
+    "/catchy-title 这篇专栏暂定名是《做周报的心得》，根据正文改两个更具体的标题",
+    "/catchy-title @复盘.md 读完帮我拟标题，数字和经历只用正文里有的",
+    "/catchy-title 保留决策树这个卖点，再给我两个更短的版本"
+  ],
+  "itCanHelpYou": [
+    "围绕同一篇正文，从读者痛点、具体数字或交付内容等角度分组拟标题",
+    "从候选标题中选出 1–2 个并解释理由，再按选中的方向写变体",
+    "逐条核对标题里的数字和经历在正文里有依据，不编造",
+    "配置了手动调用，默认不占用上下文，需要时用 /catchy-title 显式触发"
+  ],
+  "changelog": "首个版本：五大套路分组拟标题、推荐 1–2 个并说明理由、按选定方向写变体。由已下架的 biaoti 更名而来，用法改为 /catchy-title 显式调用。",
+  "runEvents": [
+    { "key": "article_read", "name": "读完正文", "when": "读完用户提供的文稿并提炼出主题、数字、读者、交付物和痛点后" },
+    { "key": "titles_drafted", "name": "候选标题已分组", "when": "按套路分组的候选标题全部列出后" },
+    { "key": "title_recommended", "name": "已给出推荐", "when": "给出 1–2 个推荐标题及理由后" }
+  ],
+  "dependsOn": []
+}

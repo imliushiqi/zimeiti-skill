@@ -36,10 +36,14 @@ DOWNLOAD_MANIFEST = {
 # Verbatim from scys.com/skillhub/llms/skillhub-run-events-guide.md (E0).
 BOOTSTRAP = "本 Skill 会上报运行进度：运行前先读 scys.com/skillhub/llms/run-report.md，按其中规则上报开始、完成和失败；本包 manifest.json 声明了 runEvents 时，按各项 when 在对应时机上报"
 
-# Everything this branch publishes to SkillHub. catchy-title has its own code `biaoti`
-# and is maintained separately; add a name here once it gets a manifest.
+# Everything this branch publishes to SkillHub: every skills/<name>/ that carries a manifest.json.
 def skillhub_skills() -> list[Path]:
     return sorted(p for p in SKILLS.iterdir() if p.is_dir() and (p / "manifest.json").is_file())
+
+
+def downloading_skills() -> list[Path]:
+    """Skills that fetch fonts/WASM on first use (the others are pure prompt skills with no assets)."""
+    return [s for s in skillhub_skills() if s.name in DOWNLOAD_MANIFEST]
 
 
 def frontmatter(skill_md: str) -> str:
@@ -184,7 +188,7 @@ class ReviewStandardTests(unittest.TestCase):
 
     def test_readme_explains_first_run_downloads(self):
         """K6: fetching fonts/WASM at runtime is an external capability and must be documented."""
-        for skill in skillhub_skills():
+        for skill in downloading_skills():
             readme = (skill / "README.md").read_text(encoding="utf-8")
             with self.subTest(skill=skill.name):
                 self.assertIn("从哪里来", readme, "README needs the asset-provenance section")
@@ -192,6 +196,19 @@ class ReviewStandardTests(unittest.TestCase):
                 self.assertIn("下载", readme)
                 self.assertIn("SHA-256", readme)
                 self.assertIn(DOWNLOAD_MANIFEST[skill.name].split("/")[-1], readme, "README must point at the download manifest")
+
+    def test_prompt_only_skills_do_not_ship_binaries(self):
+        """A skill without a download manifest has nothing to fetch: no fonts, wasm or images in its zip."""
+        for skill in skillhub_skills():
+            if skill in downloading_skills():
+                continue
+            with self.subTest(skill=skill.name), tempfile.TemporaryDirectory() as tmp:
+                out = subprocess.run(["node", str(ROOT / "tools" / "skillhub-pack.mjs"), skill.name, "--out", tmp],
+                                     capture_output=True, text=True, timeout=300)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                with zipfile.ZipFile(json.loads(out.stdout)["zip"]) as zf:
+                    binaries = [n for n in zf.namelist() if n.endswith((".otf", ".ttf", ".wasm", ".png", ".jpg"))]
+                self.assertEqual(binaries, [])
 
     def test_no_repository_relative_paths_in_shipped_docs(self):
         """Shipped docs must not link to repo-relative paths that don't exist in a standalone install.
@@ -223,7 +240,7 @@ class PackageSizeTests(unittest.TestCase):
 
     def test_download_on_demand_files_are_not_shiped_but_are_declared(self):
         """Big binaries stay out of the zip and are listed with pinned checksums in the download manifest."""
-        for skill in skillhub_skills():
+        for skill in downloading_skills():
             data = json.loads((skill / DOWNLOAD_MANIFEST[skill.name]).read_text(encoding="utf-8"))
             with self.subTest(skill=skill.name), tempfile.TemporaryDirectory() as tmp:
                 out = subprocess.run(["node", str(ROOT / "tools" / "skillhub-pack.mjs"), skill.name, "--out", tmp],
