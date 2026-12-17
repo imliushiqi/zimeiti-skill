@@ -159,11 +159,14 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 
 | code | packageId | 展示名 | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
-| `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已上架 | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字） |
+| `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已上架，**待下架** | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字）；code 已过时，由 `catchy-title` 接替 |
+| `catchy-title` | `skl_catchy-title` | 爆款标题生成 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 由 `biaoti` 更名而来，用法改 `/catchy-title`；纯 prompt，5 KB |
 | `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 字体 / WASM 按需下载；包体 98 KB |
 | `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 图表字体 / WASM 按需下载；服务端文档指向 GitHub；包体 744 KB |
 
 详情页：`https://scys.com/skillhub/skills/<packageId>`。审核通过后按「发布后：评论、官方反馈、共创」巡检。
+
+**code 一旦发布不可改。** `code` 是 packageId 的主键，平台没有重命名操作，只有 `unlist`（下架，不可自助恢复）。要改名只能新建一个 code，再把旧的 `skillhubManageMySkill(operation=unlist)` 下架——顺序是**先立后破**：新 code 过审能装了，再下架旧的，避免空窗。所以本地 `skills/<name>/manifest.json` 一开始就要定好 code（= 目录名，`test_skillhub_package.py` 强制）。
 
 ## 踩过的坑
 
