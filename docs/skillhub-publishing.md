@@ -23,6 +23,7 @@
 | `description` | 可英文 | 中文（L1） |
 | 引流物料 | 允许（致谢图等） | **禁止**：二维码、加群、私域链接、付费社群引导（P1） |
 | 示意图、体验卡 | 允许随包 | 不随包（控制体积），改放 SkillHub README |
+| 字体 / WASM（>2 MB） | 随包，完全离线 | 不随包，首次使用时按需下载（SHA-256 校验，缓存在 `$TMPDIR/skills/<name>/`） |
 | 服务端文档 | 相对链接到仓库 `wxmp-server/` | `SERVER.md` 指向 GitHub 绝对链接 |
 
 ## 完整流程
@@ -55,7 +56,7 @@ git merge origin/main
 | **E0** 运行上报引导句 | `SKILL.md` front matter 之后第一段，原文照抄 |
 | **E1/E2** 事件声明一致 | `manifest.json.runEvents` 的 `key` 与 `SKILL.md` 步骤标记一致；事件不含用户内容 |
 | **L1** 中文说明 | `description`、README 主体中文 |
-| **包体 ≤ 20 MB** | 字体占大头，示意图不随包 |
+| **包体 ≤ 20 MB，单文件 ≤ 2 MB** | 字体 / WASM 不随包，按需下载；示意图不随包 |
 
 `manifest.json` 字段：
 
@@ -85,7 +86,7 @@ npm test
 python3 -m unittest tests.test_skillhub_package -v   # 平台适配项
 ```
 
-SkillHub 包体测试会检查：manifest 字段齐全、`source`/`url` 正确、引导句存在、每个 `runEvents.key` 在 `SKILL.md` 里有对应步骤标记、包内无引流物料、zip 体积 ≤ 20 MB。
+SkillHub 包体测试会检查：manifest 字段齐全、`source`/`url` 正确、引导句存在、每个 `runEvents.key` 在 `SKILL.md` 里有对应步骤标记、包内无引流物料、zip 体积 ≤ 20 MB、**单文件 ≤ 2 MB**、下载清单与随包文件哈希一致、README 说明了下载行为。`tests/test_download_assets.py` 用本地 HTTP 服务验证懒加载、校验与缓存。
 
 实际功能冒烟（不触网）：
 
@@ -164,7 +165,7 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 
 - **体验卡被判定为引流**：带二维码、「扫码即可领取」、「付费社群，谨慎加入」的致谢图，即使放在 README 末尾也会被 P1 驳回。SkillHub 版本一律不带。
 - **示例数字须有支撑**：SKILL.md 示例输出里的「4986 篇」「90%」在输入里找不到依据，被 C1/C3 驳回。示例只用输入给出的事实。
-- **包体上限 20 MB**：中文字体是大头（思源宋体 11.5 MB + 黑体 8.3 MB），示意图和体验卡不要随包。
+- **包体上限 20 MB，且解压后单文件 ≤ 2 MB**：后者才是真正的约束——中文字体（8–16 MB）和 resvg.wasm（2.4 MB）都超限，预览会被拒：`MarketPackage 单文件超过大小限制`。两个微信 skill 因此改为**首次使用时按需下载**（`tools/wxmp-graphics/assets.mjs`），随包模式（GitHub 安装）行为不变。打包时 `tools/skillhub-pack.mjs` 自动排除这些文件，并把刚超限的 `diagrams.bundle.mjs` 用锁定版本的 esbuild minify。限制写在 `skillhubPublishUploadUrl` 返回的 `packagingRules.notes` 里，上传前先核对。
 - **`skillhubCreateGuide` 的 `code` 一旦发布不可改**：大小写、连字符、下划线都固定，`packageId` 由服务端生成。
 - **`selfReview` 只在 `confirm=true` 时传**：预览阶段不传；没有不符合项就不传。
 - **`skillhubPublish` 绑定最后一次预览**：预览后改了包就要重新上传、重新预览，不能直接 confirm。
