@@ -14,7 +14,7 @@ npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 
 文档中已有的 Mermaid 图表由随包 Pele、resvg WASM 和完整简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。字体/WASM 约 19 MB(未压缩),另有预构建 JS。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
-需要配套部署服务端(持有 AppSecret、统一管理 access_token),见 [wxmp-server/deploy.md](../../wxmp-server/deploy.md)。
+需要配套部署服务端(持有 AppSecret、统一管理 access_token)。服务端不在本 skill 包内，源码与部署步骤见 [SERVER.md](SERVER.md)。
 
 ## 配置
 

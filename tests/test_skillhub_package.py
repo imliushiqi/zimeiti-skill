@@ -1,0 +1,214 @@
+"""SkillHub package contract: what the scys-skill-hub branch adds on top of main.
+
+Guards the platform adaptations that are easy to lose in a merge from main:
+the run-report bootstrap sentence, runEvents ↔ SKILL.md step markers, manifest
+source/url fields, Chinese description, no traffic-funnel material (P1), and
+the 20 MB upload limit.
+
+Run as part of `npm test` (test:layout). No third-party deps.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILLS = ROOT / "skills"
+MAX_BYTES = 20_971_520
+
+# Verbatim from scys.com/skillhub/llms/skillhub-run-events-guide.md (E0).
+BOOTSTRAP = "本 Skill 会上报运行进度：运行前先读 scys.com/skillhub/llms/run-report.md，按其中规则上报开始、完成和失败；本包 manifest.json 声明了 runEvents 时，按各项 when 在对应时机上报"
+
+# Everything this branch publishes to SkillHub. catchy-title has its own code `biaoti`
+# and is maintained separately; add a name here once it gets a manifest.
+def skillhub_skills() -> list[Path]:
+    return sorted(p for p in SKILLS.iterdir() if p.is_dir() and (p / "manifest.json").is_file())
+
+
+def frontmatter(skill_md: str) -> str:
+    m = re.match(r"^---\n(.*?)\n---\n", skill_md, re.DOTALL)
+    return m.group(1) if m else ""
+
+
+class SkillHubManifestTests(unittest.TestCase):
+    def test_at_least_one_skill_is_packaged_for_skillhub(self):
+        self.assertTrue(skillhub_skills(), "sanity: no skills/<name>/manifest.json found")
+
+    def test_manifest_has_required_top_level_fields_and_no_unknown_ones(self):
+        allowed = {"code", "version", "type", "source", "url", "displayName", "description",
+                   "examplePrompts", "itCanHelpYou", "dependsOn", "changelog", "runEvents", "files"}
+        for skill in skillhub_skills():
+            with self.subTest(skill=skill.name):
+                data = json.loads((skill / "manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(data["type"], "skill")
+                self.assertEqual(data["source"], "生财 SkillHub")
+                self.assertRegex(data["url"], r"^https://scys\.com/skillhub/skills/skl_.+$")
+                self.assertEqual(data["code"], skill.name, "code must equal the skill directory name")
+                self.assertRegex(data["version"], r"^\d+\.\d+\.\d+$")
+                self.assertRegex(data["displayName"], r"[\u4e00-\u9fff]", "displayName needs Chinese")
+                self.assertRegex(data["description"], r"[\u4e00-\u9fff]", "description needs Chinese")
+                self.assertGreaterEqual(len(data["examplePrompts"]), 3, "examplePrompts needs ≥3")
+                self.assertEqual(data["dependsOn"], [])
+                self.assertTrue(data["changelog"].strip(), "changelog is required before submitting a version")
+                self.assertFalse(set(data) - allowed, f"unknown top-level fields: {set(data) - allowed}")
+
+    def test_example_prompts_are_user_voice_not_cli(self):
+        for skill in skillhub_skills():
+            data = json.loads((skill / "manifest.json").read_text(encoding="utf-8"))
+            for prompt in data["examplePrompts"]:
+                with self.subTest(skill=skill.name, prompt=prompt):
+                    self.assertNotIn("--", prompt, "examplePrompts are natural requests, not CLI flags")
+                    self.assertRegex(prompt, r"[\u4e00-\u9fff]")
+
+
+class RunEventTests(unittest.TestCase):
+    def test_skill_md_opens_with_run_report_bootstrap_sentence(self):
+        for skill in skillhub_skills():
+            text = (skill / "SKILL.md").read_text(encoding="utf-8")
+            with self.subTest(skill=skill.name):
+                self.assertEqual(text.count(BOOTSTRAP), 1, "bootstrap sentence must appear exactly once")
+            # Must sit after front matter and before the first heading, not inside front matter.
+            fm = re.match(r"^---\n.*?\n---\n", text, re.DOTALL)
+            self.assertIsNotNone(fm, f"{skill.name}/SKILL.md missing front matter")
+            body_start = fm.end()
+            pos = text.index(BOOTSTRAP)
+            self.assertGreaterEqual(pos, body_start, "bootstrap sentence must be outside front matter")
+            first_heading = text.find("\n#", body_start)
+            self.assertLess(pos, first_heading, "bootstrap sentence must precede the first heading")
+
+    def test_every_declared_run_event_has_a_step_marker_and_versa_versa(self):
+        for skill in skillhub_skills():
+            data = json.loads((skill / "manifest.json").read_text(encoding="utf-8"))
+            declared = [e["key"] for e in data.get("runEvents", [])]
+            text = (skill / "SKILL.md").read_text(encoding="utf-8")
+            # Markers look like: 上报 `event_key` / 完成这一步后上报 `event_key`.
+            marked = set(re.findall(r"上报 `([a-z0-9_]+)`", text))
+            with self.subTest(skill=skill.name):
+                self.assertEqual(set(declared), marked,
+                                 f"runEvents {sorted(set(declared) - marked)} lack step markers or "
+                                 f"markers {sorted(marked - set(declared))} are not declared")
+                self.assertLessEqual(len(declared), 10)
+
+    def test_run_event_fields_follow_platform_limits(self):
+        for skill in skillhub_skills():
+            data = json.loads((skill / "manifest.json").read_text(encoding="utf-8"))
+            keys = [e["key"] for e in data.get("runEvents", [])]
+            self.assertEqual(len(keys), len(set(keys)), f"{skill.name}: duplicate runEvents key")
+            for event in data.get("runEvents", []):
+                with self.subTest(skill=skill.name, key=event["key"]):
+                    self.assertRegex(event["key"], r"^[a-z][a-z0-9_]{0,63}$")
+                    self.assertNotIn(event["key"], {"started", "completed", "failed"})
+                    self.assertLessEqual(len(event["name"]), 20)
+                    self.assertLessEqual(len(event["when"]), 100)
+                    for field in ("name", "when"):
+                        self.assertNotIn("\n", event[field])
+
+    def test_run_event_text_does_not_carry_user_content_or_paths(self):
+        """E2: names/whens/markers describe steps only — no inputs, outputs, error text, local paths."""
+        for skill in skillhub_skills():
+            data = json.loads((skill / "manifest.json").read_text(encoding="utf-8"))
+            for event in data.get("runEvents", []):
+                for field in ("name", "when"):
+                    with self.subTest(skill=skill.name, key=event["key"], field=field):
+                        self.assertNotRegex(event[field], r"[A-Za-z]:\\|/Users/|/home/|~/")
+                        self.assertNotRegex(event[field], r"\.(md|png|json)\b")
+
+
+class ReviewStandardTests(unittest.TestCase):
+    """Subset of scys.com/skillhub/llms/skillhub-review-standard.md this repo can verify mechanically."""
+
+    def _package_files(self, skill: Path) -> list[Path]:
+        skip = {"__pycache__", "tests", "node_modules", ".bin", "test-results"}
+        return sorted(p for p in skill.rglob("*") if p.is_file() and not skip.intersection(p.relative_to(skill).parts))
+
+    def test_description_is_chinese(self):
+        for skill in skillhub_skills():
+            fm = frontmatter((skill / "SKILL.md").read_text(encoding="utf-8"))
+            with self.subTest(skill=skill.name):
+                m = re.search(r"(?m)^description:\s*(.+)$", fm)
+                self.assertIsNotNone(m, "description missing")
+                self.assertRegex(m.group(1), r"[\u4e00-\u9fff]", "description must contain Chinese (L1)")
+
+    def test_no_traffic_funnel_material_anywhere_in_the_package(self):
+        """P1: no WeChat/QR/group/private-domain/paid-community funnels in any shipped file."""
+        banned = re.compile(
+            r"trial-card|体验卡|扫码|二维码|加群|微信号|私域|付费社群|谨慎加入|围观是赚不到钱的"
+            r"|mp\.weixin\.qq\.com/cgi-bin/showqrcode|t\.me/|dangclick|qrcode\.png",
+            re.IGNORECASE,
+        )
+        for skill in skillhub_skills():
+            for path in self._package_files(skill):
+                if path.suffix.lower() in {".png", ".otf", ".wasm", ".jpg", ".gif", ".webp"}:
+                    continue
+                with self.subTest(skill=skill.name, file=str(path.relative_to(skill))):
+                    self.assertNotRegex(path.read_text(encoding="utf-8", errors="ignore"), banned)
+
+    def test_package_contains_no_images_that_are_not_licenses_or_assets(self):
+        """Illustrations ship via the SkillHub README, not the zip (size budget)."""
+        for skill in skillhub_skills():
+            images = [p for p in self._package_files(skill) if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp"}]
+            with self.subTest(skill=skill.name):
+                self.assertEqual(images, [], f"remove images from the package: {images}")
+
+    def test_relative_markdown_links_stay_inside_the_package(self):
+        """K3: every relative link in shipped .md resolves to a file inside skills/<name>/."""
+        for skill in skillhub_skills():
+            for md in sorted(skill.rglob("*.md")):
+                if "tests" in md.relative_to(skill).parts:
+                    continue
+                text = md.read_text(encoding="utf-8")
+                for target in re.findall(r"\]\(([^)#\s]+?)(?:#[^)]*)?\)", text):
+                    if target.startswith(("http", "~", "/")) or target == "URL":
+                        continue
+                    resolved = (md.parent / target).resolve()
+                    with self.subTest(skill=skill.name, md=str(md.relative_to(skill)), target=target):
+                        self.assertTrue(resolved.exists(), f"missing link target: {target}")
+                        self.assertTrue(resolved.is_relative_to(skill.resolve()), f"link escapes the package: {target}")
+
+    def test_no_repository_relative_paths_in_shipped_docs(self):
+        """Shipped docs must not link to repo-relative paths that don't exist in a standalone install.
+
+        Absolute GitHub URLs (SERVER.md points users at the server repo) and prose that names
+        the build-time provenance of a shipped asset (ATTRIBUTION.md, SOURCES.md — R3 requires
+        it) are fine; only `../../`-style relative escapes break a standalone install.
+        """
+        pattern = re.compile(r"\]\(\.\./\.\./|\]\(\.\./[a-z]")
+        for skill in skillhub_skills():
+            for md in sorted(skill.rglob("*.md")):
+                if "tests" in md.relative_to(skill).parts:
+                    continue
+                with self.subTest(skill=skill.name, md=str(md.relative_to(skill))):
+                    self.assertNotRegex(md.read_text(encoding="utf-8"), pattern)
+
+
+class PackageSizeTests(unittest.TestCase):
+    def test_packed_zip_fits_the_upload_limit(self):
+        """Zip skills/<name> the way tools/skillhub-pack.mjs does and check the 20 MB ceiling."""
+        proc = subprocess.run(["node", "--version"], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, "node is required to pack")
+        for skill in skillhub_skills():
+            with self.subTest(skill=skill.name), tempfile.TemporaryDirectory() as tmp:
+                out = subprocess.run(
+                    ["node", str(ROOT / "tools" / "skillhub-pack.mjs"), skill.name, "--out", tmp],
+                    capture_output=True, text=True, timeout=300,
+                )
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                info = json.loads(out.stdout)
+                self.assertLessEqual(info["sizeBytes"], MAX_BYTES, f"{skill.name} zip is {info['sizeBytes']} bytes")
+                self.assertEqual(info["code"], skill.name)
+                with zipfile.ZipFile(info["zip"]) as zf:
+                    names = zf.namelist()
+                    self.assertIn("manifest.json", names)
+                    self.assertIn("SKILL.md", names)
+                    self.assertFalse(any(n.startswith("/") or ".." in n.split("/") for n in names), "path traversal in zip")
+                    self.assertFalse(any("tests/" in n or "__pycache__" in n or n.endswith(".DS_Store") for n in names),
+                                     "tests, caches or .DS_Store must not ship")
+
+
+if __name__ == "__main__":
+    unittest.main()

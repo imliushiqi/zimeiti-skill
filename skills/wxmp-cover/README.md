@@ -26,9 +26,7 @@
 
 ## 效果预览
 
-同一组文案在 5 套主题下的头条和次条。另见[微信卡片效果图](docs/wechat.png)，对比浅色、深色卡片中的悬浮标题与 56 × 56 次条缩略图。
-
-![杏纸藏蓝、夜幕紫、薄荷青柠、珊瑚印刷（默认）和乌金的头条与次条封面](docs/preview.png)
+主题效果图与真实文章截图见 SkillHub 详情页 README；包内不携带示意图，以控制安装包体积。
 
 ## 版式与输出
 
@@ -102,12 +100,8 @@ node scripts/render.mjs --mode sheet --theme ultraviolet --lead 'AI Agent 落地
 
 这里传的是**选定的短词**而非 Markdown 路径。只做 `lead` 时只需传一次 `--lead`，只做 `secondary/single` 时只需两次 `--line`。成功渲染最终封面时 stdout 是 JSON，含实际模式、选中主题、字体、`files[].{layout,lines,svg,png}` 及 `wechat`。把 `wechat` 下的封面字段写入发布副本的同名区即可：默认是 `cover_sheet` 的绝对路径，不必拆图；显式指定 `--mode both` 或保留配置 `"mode": "both"` 仍交付两个路径 `cover`、`secondary_cover`。使用 `--preview-on-fail` 且标题不合格时，返回 `ok: false`、`issues` 与 `preview.{png,svg}`（默认写入系统临时目录 `wxmp-cover/preview-*`，不污染配置的正式 `outputDir`；显式传 `--output-dir` 时写入该目录）。出错时 stderr 给出原因并返回非零状态。相同字体、主题、版式与短词可重建相同的 PNG（输出路径每次不同）。
 
-维护者：封面布局在 `scripts/layout.mjs`。修改仓库的共享 `tools/wxmp-graphics/rasterize.mjs` 或升级渲染依赖时，先在仓库根目录运行 `npm run build:wxmp-graphics` 更新两个 skill 的发行文件，再运行 `npm test`。仅验证封面可用 `npm run test:cover`。测试从 CLI 读取真实 PNG，检验安全区、强调条、主题等，不用线上的微信或生图服务。随包资产及授权见 [来源与许可](assets/licenses/SOURCES.md)。
+随包资产及授权见 [来源与许可](assets/licenses/SOURCES.md)。
 
 ## 致谢
 
 封面版面设计源自生财有术微信公众号，这个 skill 是 AI 参照其版式提炼出来的。
-
-![生财有术体验卡](assets/trial-card.png)
-
-付费社群，谨慎加入。**围观是赚不到钱的，执行才会。**

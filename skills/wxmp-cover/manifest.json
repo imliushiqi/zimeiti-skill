@@ -1,0 +1,27 @@
+{
+  "code": "wxmp-cover",
+  "version": "0.1.0",
+  "type": "skill",
+  "source": "生财 SkillHub",
+  "url": "https://scys.com/skillhub/skills/skl_wxmp-cover",
+  "displayName": "公众号文字封面",
+  "description": "一句话给出公众号头条、次条封面短词，本地离线渲染成可直接推送的文字封面 PNG；标题不合格时给出诊断预览，只有文章时先给建议标题。",
+  "examplePrompts": [
+    "帮我给这篇公众号文章做封面，标题用「AI Agent 落地复盘」",
+    "用 wxmp-cover 给 `复盘.md` 做公众号封面，先给我几个建议标题",
+    "把封面主题换成夜幕紫，头条印「个人知识库」，次条印「搭建指南」",
+    "帮我把这行封面短词检查一下，看看放次条 400×400 合不合适"
+  ],
+  "itCanHelpYou": [
+    "根据意向标题检查排版规则，合格直接渲染头条、次条或拼接封面",
+    "只给文章时先分析核心意图，给出按重要性排序的建议标题",
+    "内置 5 套主题并支持自定义配色与字体，全部本地离线出图"
+  ],
+  "dependsOn": [],
+  "changelog": "首个版本：意向标题检查与诊断预览、文章核心意图分析与建议标题、5 套内置主题与自定义主题、本地离线 SVG→PNG 渲染。",
+  "runEvents": [
+    { "key": "config_resolved", "name": "配置解析完成", "when": "读取用户配置、确定版式与所需槽位后" },
+    { "key": "title_checked", "name": "标题检查完成", "when": "按排版规则完成意向标题检查、得到合格或诊断结果后" },
+    { "key": "cover_rendered", "name": "封面渲染完成", "when": "最终 PNG 与 SVG 生成并输出路径后" }
+  ]
+}

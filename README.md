@@ -42,7 +42,18 @@ cp docs/publish-to-rules.md skills/publish-to-wxmp/PUBLISH-RULES.md
 
 ## 服务端
 
-`publish-to-wxmp` 需要配套的 token 代理服务（持有 AppSecret、统一管理 access_token，Docker 部署）：见 [wxmp-server/deploy.md](wxmp-server/deploy.md) 与 [安全设计](docs/security.md)。
+`publish-to-wxmp` 需要配套的 token 代理服务（持有 AppSecret、统一管理 access_token，Docker 部署）：见 [wxmp-server/deploy.md](wxmp-server/deploy.md) 与 [安全设计](docs/security.md)。单包安装时，`skills/publish-to-wxmp/SERVER.md` 用 GitHub 绝对链接指向同一份文档。
+
+## 生财有术 SkillHub
+
+本仓库的 `scys-skill-hub` 分支把 `wxmp-cover` 和 `publish-to-wxmp` 适配到[生财有术 SkillHub](https://scys.com/skillhub)：每个 skill 多一个 `manifest.json`（含 `runEvents` 运行上报声明），`SKILL.md` 开头带运行上报引导句，`description` 用中文，包内不放引流物料和示意图。完整流程（合并 main → 改造 → 测试 → scys-mcp 上传 → 评论/反馈/共创处理）见 [docs/skillhub-publishing.md](docs/skillhub-publishing.md)。
+
+```bash
+node tools/skillhub-pack.mjs wxmp-cover        # 打包 + sha256 + 字节数（≤ 20 MB）
+python3 -m unittest tests.test_skillhub_package  # 平台适配项回归
+```
+
+合并方向单向：`main` → `scys-skill-hub`，本分支不回流 `main`。
 
 ## 仓库结构
 
@@ -51,7 +62,8 @@ cp docs/publish-to-rules.md skills/publish-to-wxmp/PUBLISH-RULES.md
 | `skills/` | 各独立可安装的 skill（`catchy-title`、`wxmp-cover`、`publish-to-wxmp`） |
 | `wxmp-server/` | `publish-to-wxmp` 的 token 服务（Flask + Docker + GHCR 镜像） |
 | `tools/wxmp-graphics/` | 两个微信 skill 共享的 SVG → PNG 实现与依赖锁 |
-| `docs/` | 设计 spec（`spec.md`）、安全设计（`security.md`）与发布公共规则（`publish-to-rules.md`） |
+| `tools/skillhub-pack.mjs` | 生财 SkillHub 上传包打包脚本（`scys-skill-hub` 分支） |
+| `docs/` | 设计 spec（`spec.md`）、安全设计（`security.md`）、发布公共规则（`publish-to-rules.md`）与 SkillHub 发布流程（`skillhub-publishing.md`） |
 
 ## 开发与测试
 
