@@ -155,11 +155,15 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 
 作者在 SkillHub 创作者中心 `/creator/runs` 查看运行数据；MCP 用 `skillhubCreatorRunReport(packageId, version?, days?)`。用户首次运行会被询问是否同意上报；未接入 scys-mcp 的用户自动跳过，不影响使用。
 
-## 已上架 Skill
+## SkillHub 作品台账
 
-| code | packageId | 展示名 | 备注 |
-| --- | --- | --- | --- |
-| `biaoti` | `skl_biaoti` | 爆款标题生成 | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字），0.1.1 已上架 |
+| code | packageId | 展示名 | 状态 | 备注 |
+| --- | --- | --- | --- | --- |
+| `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已上架 | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字） |
+| `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 字体 / WASM 按需下载；包体 98 KB |
+| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 图表字体 / WASM 按需下载；服务端文档指向 GitHub；包体 744 KB |
+
+详情页：`https://scys.com/skillhub/skills/<packageId>`。审核通过后按「发布后：评论、官方反馈、共创」巡检。
 
 ## 踩过的坑
 
