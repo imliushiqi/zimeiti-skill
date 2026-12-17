@@ -5,7 +5,7 @@
   "source": "生财 SkillHub",
   "url": "https://scys.com/skillhub/skills/skl_publish-to-wxmp",
   "displayName": "Markdown 一键发公众号草稿",
-  "description": "把 Markdown 笔记排版成公众号文章，Mermaid 图表离线成图，本地预览确认后推送到草稿箱；群发仍在公众号后台人工完成。",
+  "description": "把 Markdown 笔记排版成公众号文章，Mermaid 图表离线成图（图表字体首次使用时下载），本地预览确认后推送到草稿箱；群发仍在公众号后台人工完成。",
   "examplePrompts": [
     "/publish-to-wxmp `复盘.md` 发到公众号草稿箱，主题用 default",
     "/publish-to-wxmp 这篇笔记里有两个 mermaid 流程图，渲染成图再推草稿",
@@ -14,12 +14,12 @@
   ],
   "itCanHelpYou": [
     "Markdown 一键排版为公众号原生 HTML，内置 4 套主题，支持自定义主题与配色",
-    "正文 Mermaid 图表离线渲染成 PNG，无需浏览器或在线服务",
+    "正文 Mermaid 图表渲染成 PNG，无需浏览器或在线服务，图表字体首次使用时下载",
     "本地真实预览确认后推送到草稿箱，支持新建和更新草稿",
     "配置了手动调用，默认不占用上下文，需要时用 /publish-to-wxmp 显式触发"
   ],
   "dependsOn": [],
-  "changelog": "首个版本：本地排版引擎与 4 套内置主题、Mermaid 离线成图、构建新鲜度校验、本地预览、草稿新建与更新、配套 wxmp-server 部署说明。",
+  "changelog": "首个版本：本地排版引擎与 4 套内置主题、Mermaid 成图（图表字体与渲染引擎首次使用时按需下载）、构建新鲜度校验、本地预览、草稿新建与更新、配套 wxmp-server 部署说明。",
   "runEvents": [
     {
       "key": "doctor_passed",
