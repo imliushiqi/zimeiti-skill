@@ -9,6 +9,7 @@ Run as part of `npm test` (test:layout). No third-party deps.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -20,6 +21,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 MAX_BYTES = 20_971_520
+MAX_FILE_BYTES = 2_097_152  # enforced by the platform per file after unpacking
+# Files the SkillHub package leaves out because they exceed the per-file limit; the skill
+# fetches them on first use (tools/skillhub-pack.mjs, tests/test_download_assets.py).
+DOWNLOAD_ON_DEMAND = {
+    "wxmp-cover": ["assets/SourceHanSerifCN-Heavy.otf", "assets/SourceHanSansCN-Bold.otf", "vendor/resvg.wasm"],
+    "publish-to-wxmp": ["engine/diagram-assets/NotoSansCJKsc-Regular.otf", "engine/diagram-assets/resvg.wasm"],
+}
+DOWNLOAD_MANIFEST = {
+    "wxmp-cover": "vendor/assets.manifest.json",
+    "publish-to-wxmp": "engine/diagram-assets/assets.manifest.json",
+}
 
 # Verbatim from scys.com/skillhub/llms/skillhub-run-events-guide.md (E0).
 BOOTSTRAP = "本 Skill 会上报运行进度：运行前先读 scys.com/skillhub/llms/run-report.md，按其中规则上报开始、完成和失败；本包 manifest.json 声明了 runEvents 时，按各项 when 在对应时机上报"
@@ -170,6 +182,17 @@ class ReviewStandardTests(unittest.TestCase):
                         self.assertTrue(resolved.exists(), f"missing link target: {target}")
                         self.assertTrue(resolved.is_relative_to(skill.resolve()), f"link escapes the package: {target}")
 
+    def test_readme_explains_first_run_downloads(self):
+        """K6: fetching fonts/WASM at runtime is an external capability and must be documented."""
+        for skill in skillhub_skills():
+            readme = (skill / "README.md").read_text(encoding="utf-8")
+            with self.subTest(skill=skill.name):
+                self.assertIn("从哪里来", readme, "README needs the asset-provenance section")
+                self.assertIn("SkillHub", readme)
+                self.assertIn("下载", readme)
+                self.assertIn("SHA-256", readme)
+                self.assertIn(DOWNLOAD_MANIFEST[skill.name].split("/")[-1], readme, "README must point at the download manifest")
+
     def test_no_repository_relative_paths_in_shipped_docs(self):
         """Shipped docs must not link to repo-relative paths that don't exist in a standalone install.
 
@@ -187,6 +210,37 @@ class ReviewStandardTests(unittest.TestCase):
 
 
 class PackageSizeTests(unittest.TestCase):
+    def test_every_file_in_the_zip_is_under_the_per_file_limit(self):
+        """The platform rejects the whole upload if any single unpacked file exceeds 2 MB."""
+        for skill in skillhub_skills():
+            with self.subTest(skill=skill.name), tempfile.TemporaryDirectory() as tmp:
+                out = subprocess.run(["node", str(ROOT / "tools" / "skillhub-pack.mjs"), skill.name, "--out", tmp],
+                                     capture_output=True, text=True, timeout=300)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                with zipfile.ZipFile(json.loads(out.stdout)["zip"]) as zf:
+                    oversized = [(i.filename, i.file_size) for i in zf.infolist() if i.file_size > MAX_FILE_BYTES]
+                self.assertEqual(oversized, [], f"files over {MAX_FILE_BYTES} bytes in {skill.name}")
+
+    def test_download_on_demand_files_are_not_shiped_but_are_declared(self):
+        """Big binaries stay out of the zip and are listed with pinned checksums in the download manifest."""
+        for skill in skillhub_skills():
+            data = json.loads((skill / DOWNLOAD_MANIFEST[skill.name]).read_text(encoding="utf-8"))
+            with self.subTest(skill=skill.name), tempfile.TemporaryDirectory() as tmp:
+                out = subprocess.run(["node", str(ROOT / "tools" / "skillhub-pack.mjs"), skill.name, "--out", tmp],
+                                     capture_output=True, text=True, timeout=300)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                with zipfile.ZipFile(json.loads(out.stdout)["zip"]) as zf:
+                    names = set(zf.namelist())
+                for rel in DOWNLOAD_ON_DEMAND[skill.name]:
+                    self.assertNotIn(rel, names, f"{rel} must not ship in the SkillHub zip")
+                    entry = data[Path(rel).name]
+                    self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
+                    self.assertTrue(entry["url"].startswith("https://"), "download source must be https")
+                    self.assertTrue(entry["license"], "every downloadable asset needs its license named")
+                    # the pinned checksum is the file the GitHub install ships
+                    self.assertEqual(entry["sha256"], hashlib.sha256((skill / rel).read_bytes()).hexdigest())
+                self.assertIn(DOWNLOAD_MANIFEST[skill.name], names)
+
     def test_packed_zip_fits_the_upload_limit(self):
         """Zip skills/<name> the way tools/skillhub-pack.mjs does and check the 20 MB ceiling."""
         proc = subprocess.run(["node", "--version"], capture_output=True, text=True)

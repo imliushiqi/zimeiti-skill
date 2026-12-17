@@ -84,11 +84,12 @@ try {
   }
   fs.writeFileSync(peleFile, pele);
   fs.copyFileSync(path.join(engine, "diagrams.mjs"), path.join(temporary, "entry.mjs"));
-  execFileSync(path.join(modules, ".bin/esbuild"), ["entry.mjs", "--bundle", "--platform=node", "--format=esm", "--external:./diagram-assets/rasterize.mjs", "--outfile=diagrams.bundle.mjs"], { cwd: temporary, stdio: "inherit" });
+  execFileSync(path.join(modules, ".bin/esbuild"), ["entry.mjs", "--bundle", "--platform=node", "--format=esm", "--external:./diagram-assets/rasterize.mjs", "--external:./diagram-assets/assets.mjs", "--outfile=diagrams.bundle.mjs"], { cwd: temporary, stdio: "inherit" });
 
   fs.mkdirSync(coverVendor, { recursive: true });
   for (const dir of [assets, coverVendor]) {
     fs.copyFileSync(path.join(here, "rasterize.mjs"), path.join(dir, "rasterize.mjs"));
+    fs.copyFileSync(path.join(here, "assets.mjs"), path.join(dir, "assets.mjs"));
     fs.copyFileSync(path.join(modules, "@resvg/resvg-wasm/index.mjs"), path.join(dir, "resvg.mjs"));
   }
   fs.copyFileSync(path.join(assets, "resvg.wasm"), path.join(coverVendor, "resvg.wasm"));

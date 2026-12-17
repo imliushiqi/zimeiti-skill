@@ -55266,15 +55266,33 @@ var FAMILY = "Noto Sans CJK SC";
 var resources;
 function checkDiagramAssets() {
   const manifest = JSON.parse(fs2.readFileSync(new URL("manifest.json", ASSETS)));
+  const downloads = JSON.parse(fs2.readFileSync(new URL("assets.manifest.json", ASSETS)));
   for (const [name, entry] of Object.entries(manifest)) {
-    const bytes = fs2.readFileSync(new URL(name, ASSETS));
+    const file = new URL(name, ASSETS);
+    if (!fs2.existsSync(file)) {
+      if (downloads[name]?.sha256 === entry.sha256 && downloads[name]?.bytes === entry.bytes) continue;
+      throw new Error(`missing or corrupt diagram asset: ${name}; reinstall the skill`);
+    }
+    const bytes = fs2.readFileSync(file);
     if (bytes.length !== entry.bytes || crypto.createHash("sha256").update(bytes).digest("hex") !== entry.sha256) throw new Error(`missing or corrupt diagram asset: ${name}; reinstall the skill`);
   }
 }
-function loadResources() {
+async function loadResources() {
   if (!resources) {
     checkDiagramAssets();
-    const bytes = fs2.readFileSync(new URL("NotoSansCJKsc-Regular.otf", ASSETS));
+    let file = new URL("NotoSansCJKsc-Regular.otf", ASSETS);
+    if (!fs2.existsSync(file)) {
+      const { resolveAsset } = await import("./diagram-assets/assets.mjs");
+      const downloads = JSON.parse(fs2.readFileSync(new URL("assets.manifest.json", ASSETS)));
+      const { tmpdir } = await import("node:os");
+      file = new URL(await resolveAsset({
+        name: "NotoSansCJKsc-Regular.otf",
+        bundledDir: ASSETS,
+        manifest: downloads,
+        cacheDir: path.join(tmpdir(), "skills", downloads.skill, "assets")
+      }));
+    }
+    const bytes = fs2.readFileSync(file);
     const font = import_opentype.default.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     resources = { bytes, font };
   }
@@ -55405,7 +55423,7 @@ async function compileDiagrams(markdown, directory, now = Date.now(), palette = 
   }
   collect(fromMarkdown(markdown));
   if (!diagrams.length) return { markdown, images: [] };
-  const { bytes, font } = loadResources();
+  const { bytes, font } = await loadResources();
   const { svgToPng } = await import("./diagram-assets/rasterize.mjs");
   fs2.mkdirSync(path.join(directory, "diagrams"), { recursive: true });
   const images = [];

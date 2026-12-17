@@ -1,0 +1,30 @@
+{
+  "skill": "wxmp-cover",
+  "SourceHanSerifCN-Heavy.otf": {
+    "bytes": 11862952,
+    "sha256": "053e911fdb1a55d4d8512a1f11203f1fb9a7291e34bc260474b8c80358c69fa6",
+    "url": "https://cdn.jsdelivr.net/gh/adobe-fonts/source-han-serif@2.003R/SubsetOTF/CN/SourceHanSerifCN-Heavy.otf",
+    "mirrors": [
+      "https://raw.githubusercontent.com/adobe-fonts/source-han-serif/2.003R/SubsetOTF/CN/SourceHanSerifCN-Heavy.otf"
+    ],
+    "license": "SIL OFL 1.1 — assets/licenses/SourceHanSerif-OFL.txt"
+  },
+  "SourceHanSansCN-Bold.otf": {
+    "bytes": 8569308,
+    "sha256": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+    "url": "https://cdn.jsdelivr.net/gh/adobe-fonts/source-han-sans@2.005R/SubsetOTF/CN/SourceHanSansCN-Bold.otf",
+    "mirrors": [
+      "https://raw.githubusercontent.com/adobe-fonts/source-han-sans/2.005R/SubsetOTF/CN/SourceHanSansCN-Bold.otf"
+    ],
+    "license": "SIL OFL 1.1 — assets/licenses/SourceHanSans-OFL.txt"
+  },
+  "resvg.wasm": {
+    "bytes": 2478606,
+    "sha256": "22bf6e9f9a100d972da0411a69c5ba504367fc1fa87b3b64e3f35e53926d2d70",
+    "url": "https://cdn.jsdelivr.net/npm/@resvg/resvg-wasm@2.6.2/index_bg.wasm",
+    "mirrors": [
+      "https://unpkg.com/@resvg/resvg-wasm@2.6.2/index_bg.wasm"
+    ],
+    "license": "MPL-2.0 — assets/licenses/resvg-MPL-2.0.txt"
+  }
+}

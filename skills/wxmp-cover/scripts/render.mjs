@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { builtInThemeNames, defaultTheme, settings, uiFontFile } from './settings.mjs';
+import { builtInThemeNames, defaultTheme, ensureBundledFile, settings, uiFontFile } from './settings.mjs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import opentype from '../vendor/opentype.cjs';
@@ -7,20 +7,26 @@ import { svgToPng } from '../vendor/rasterize.mjs';
 import { coverSvg, panelDescriptors, validateCover } from './layout.mjs';
 import { diagnosticPreviewSvg } from './preview.mjs';
 
-function loadFont({ fontFile, fontWeight }) {
+const note = msg => console.error(msg);
+function parseFont(fontFile) {
+  const bytes = fs.readFileSync(fontFile);
+  return opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { lowMemory: true });
+}
+async function loadFont(style) {
+  // Bundled (GitHub install): resolves to the shipped file, no I/O beyond the read.
+  // SkillHub package: downloads the one font this theme needs, on first use only.
+  const fontFile = await ensureBundledFile(style.fontFile, note);
   try {
-    const bytes = fs.readFileSync(fontFile);
-    const font = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { lowMemory: true });
+    const font = parseFont(fontFile);
     if (font.tables.fvar) throw new Error('请选择指定字重的静态 TTF/OTF，不支持可变字体');
     const actual = font.tables.os2?.usWeightClass;
-    if (actual !== fontWeight) throw new Error(`fontWeight 配置为 ${fontWeight}，文件字重为 ${actual ?? '未知'}`);
-    return font;
+    if (actual !== style.fontWeight) throw new Error(`fontWeight 配置为 ${style.fontWeight}，文件字重为 ${actual ?? '未知'}`);
+    return { font, fontFile };
   } catch (err) { throw new Error(`不能使用字体 ${fontFile}: ${err.message}`); }
 }
 
-function loadUiFont() {
-  const bytes = fs.readFileSync(uiFontFile);
-  return opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { lowMemory: true });
+async function loadUiFont() {
+  return parseFont(await ensureBundledFile(uiFontFile, note));
 }
 
 async function renderFinal({ font, mode, layouts, root, style, leadLines, secondaryLines }) {
@@ -74,9 +80,9 @@ async function main() {
 
   const { mode, root, previewRoot, configFile, configExists, theme, style } = settings(values);
   const layouts = mode === 'both' ? ['lead', 'secondary'] : [mode];
-  const font = loadFont(style);
 
   if (values.resolve) {
+    // No font needed: reporting the configuration must never trigger a download.
     const panels = panelDescriptors(mode);
     const needsLead = panels.some(p => p.panel === 'lead');
     const needsLine = panels.some(p => p.panel !== 'lead');
@@ -98,6 +104,7 @@ async function main() {
 
   const leadLines = values.lead ?? [];
   const secondaryLines = values.line ?? [];
+  const { font, fontFile } = await loadFont(style);
 
   if (values.check) {
     const { ok, checks, issues } = validateCover(font, mode, { leadLines, secondaryLines });
@@ -106,7 +113,7 @@ async function main() {
       status: ok ? 'ok' : 'invalid',
       mode,
       theme,
-      fontFile: style.fontFile,
+      fontFile,
       fontWeight: style.fontWeight,
       checks,
       issues,
@@ -123,7 +130,7 @@ async function main() {
         status: 'ok',
         mode,
         theme,
-        fontFile: style.fontFile,
+        fontFile,
         fontWeight: style.fontWeight,
         checks,
         issues: [],
@@ -133,7 +140,7 @@ async function main() {
       }));
       return;
     }
-    const uiFont = loadUiFont();
+    const uiFont = await loadUiFont();
     const svg = diagnosticPreviewSvg({ font, uiFont, mode, theme, colors: style, checks, issues });
     const pngBytes = await svgToPng(svg);
     fs.mkdirSync(previewRoot, { recursive: true });
@@ -147,7 +154,7 @@ async function main() {
       status: 'invalid',
       mode,
       theme,
-      fontFile: style.fontFile,
+      fontFile,
       fontWeight: style.fontWeight,
       checks,
       issues,
@@ -159,7 +166,7 @@ async function main() {
   }
 
   const { files, wechat } = await renderFinal({ font, mode, layouts, root, style, leadLines, secondaryLines });
-  console.log(JSON.stringify({ mode, theme, fontFile: style.fontFile, fontWeight: style.fontWeight, files, wechat }));
+  console.log(JSON.stringify({ mode, theme, fontFile, fontWeight: style.fontWeight, files, wechat }));
 }
 
 main().catch(err => { console.error(`wxmp-cover: ${err.message}`); process.exitCode = 1; });

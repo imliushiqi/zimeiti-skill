@@ -22,6 +22,8 @@ The original note, including its body and front-matter, is read-only throughout 
 
 Run `doctor`. If it fails, fix the environment (env vars, `~/.config/skills/publish-to-wxmp/config.json`, server reachability) before anything else.
 
+Diagram assets (Noto Sans CJK SC, resvg WASM) may ship with the skill or be fetched on first use depending on the install source; `doctor` verifies the package without downloading them. When `build` needs them it prints `首次运行需要下载 …` to stderr and fetches them from pinned, checksummed sources. Relay that line to the user as-is; never pre-download on the user's behalf and never substitute another font or an online renderer if a download fails.
+
 Done when: `doctor` passes. 上报 `doctor_passed`。
 
 ### 2. Adapt the note — content for Wechat reading

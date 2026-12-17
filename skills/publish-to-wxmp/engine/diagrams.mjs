@@ -11,17 +11,37 @@ import valueParser from "postcss-value-parser";
 const ASSETS = new URL("./diagram-assets/", import.meta.url);
 const FAMILY = "Noto Sans CJK SC";
 let resources;
+// Bundled mode: every file in diagram-assets/manifest.json is present and checksummed.
+// Download-on-demand mode (SkillHub package): the big files are absent and listed in
+// assets.manifest.json instead; presence of the manifest proves the package is intact, the
+// bytes themselves are fetched on first use by loadResources().
 export function checkDiagramAssets() {
   const manifest = JSON.parse(fs.readFileSync(new URL("manifest.json", ASSETS)));
+  const downloads = JSON.parse(fs.readFileSync(new URL("assets.manifest.json", ASSETS)));
   for (const [name, entry] of Object.entries(manifest)) {
-    const bytes = fs.readFileSync(new URL(name, ASSETS));
+    const file = new URL(name, ASSETS);
+    if (!fs.existsSync(file)) {
+      if (downloads[name]?.sha256 === entry.sha256 && downloads[name]?.bytes === entry.bytes) continue; // fetched on demand
+      throw new Error(`missing or corrupt diagram asset: ${name}; reinstall the skill`);
+    }
+    const bytes = fs.readFileSync(file);
     if (bytes.length !== entry.bytes || crypto.createHash("sha256").update(bytes).digest("hex") !== entry.sha256) throw new Error(`missing or corrupt diagram asset: ${name}; reinstall the skill`);
   }
 }
-function loadResources() {
+async function loadResources() {
   if (!resources) {
     checkDiagramAssets();
-    const bytes = fs.readFileSync(new URL("NotoSansCJKsc-Regular.otf", ASSETS));
+    let file = new URL("NotoSansCJKsc-Regular.otf", ASSETS);
+    if (!fs.existsSync(file)) {
+      const { resolveAsset } = await import("./diagram-assets/assets.mjs");
+      const downloads = JSON.parse(fs.readFileSync(new URL("assets.manifest.json", ASSETS)));
+      const { tmpdir } = await import("node:os");
+      file = new URL(await resolveAsset({
+        name: "NotoSansCJKsc-Regular.otf", bundledDir: ASSETS, manifest: downloads,
+        cacheDir: path.join(tmpdir(), "skills", downloads.skill, "assets"),
+      }));
+    }
+    const bytes = fs.readFileSync(file);
     const font = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     resources = { bytes, font };
   }
@@ -154,7 +174,7 @@ export async function compileDiagrams(markdown, directory, now = Date.now(), pal
   }
   collect(fromMarkdown(markdown));
   if (!diagrams.length) return { markdown, images: [] };
-  const { bytes, font } = loadResources();
+  const { bytes, font } = await loadResources();
   const { svgToPng } = await import("./diagram-assets/rasterize.mjs");
   fs.mkdirSync(path.join(directory, "diagrams"), { recursive: true });
   const images = [];

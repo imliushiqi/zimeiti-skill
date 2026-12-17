@@ -12,7 +12,11 @@ npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 
 要求 Node ≥22.20,正式支持 macOS 与无桌面的 Linux。可直接用 `node <skill 目录>/scripts/wxpush.mts ...`,也可通过 `npx tsx` 运行。
 
-文档中已有的 Mermaid 图表由随包 Pele、resvg WASM 和完整简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。字体/WASM 约 19 MB(未压缩),另有预构建 JS。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
+文档中已有的 Mermaid 图表由 Pele、resvg WASM 和 Noto 简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
+
+### 图表字体与渲染引擎从哪里来
+
+Noto Sans CJK SC（16 MB）和 resvg WASM（2.4 MB）从 GitHub 安装时随包提供，完全离线；从生财 SkillHub 安装时受单文件大小限制不随包，**首次 `build` 含 mermaid 图块的笔记时自动下载**，两份文件都从固定版本的官方发布获取，`engine/diagram-assets/assets.manifest.json` 里锁定 SHA-256，校验不通过会拒绝使用并提示手动下载；缓存在系统临时目录下的 `skills/publish-to-wxmp/assets/`。没有图表的笔记不会下载任何东西，`doctor` 也不会。
 
 需要配套部署服务端(持有 AppSecret、统一管理 access_token)。服务端不在本 skill 包内，源码与部署步骤见 [SERVER.md](SERVER.md)。
 

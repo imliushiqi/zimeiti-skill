@@ -15,8 +15,18 @@ import { parseArgs } from "node:util";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const MAX_BYTES = 20_971_520;
+const MAX_FILE_BYTES = 2_097_152; // SkillHub rejects any single file above this after unpacking
 const EXCLUDED_DIRS = new Set(["__pycache__", "tests", "node_modules", "test-results", ".bin"]);
 const EXCLUDED_FILES = new Set([".DS_Store"]);
+// Multi-megabyte fonts and WASM cannot ship (single-file limit). The skills fetch them on
+// first use from the pinned sources in assets.manifest.json; see tests/test_download_assets.py.
+const DOWNLOAD_ON_DEMAND = [
+  "assets/SourceHanSerifCN-Heavy.otf",
+  "assets/SourceHanSansCN-Bold.otf",
+  "vendor/resvg.wasm",
+  "engine/diagram-assets/NotoSansCJKsc-Regular.otf",
+  "engine/diagram-assets/resvg.wasm",
+];
 
 function walk(dir, base = dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -29,7 +39,22 @@ function walk(dir, base = dir, out = []) {
       out.push(path.relative(base, full));
     }
   }
-  return out.sort();
+  return out.sort().filter(rel => !DOWNLOAD_ON_DEMAND.includes(rel));
+}
+
+// A prebuilt bundle that sits just over the single-file limit is minified for the
+// upload only. esbuild --minify is semantics-preserving; the repository copy stays
+// readable and the engine tests still run against it.
+function minifyForUpload(src, dest) {
+  // Same esbuild pin as tools/wxmp-graphics, so the minified bundle is produced by the
+  // exact version that built the readable one.
+  const lock = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "wxmp-graphics", "package.json"), "utf8"));
+  const proc = spawnSync("npx", ["--yes", `esbuild@${lock.dependencies.esbuild}`, src, "--minify", "--platform=node", "--format=esm", `--outfile=${dest}`],
+    { stdio: ["ignore", "ignore", "inherit"] });
+  if (proc.status !== 0) {
+    console.error(`minify failed for ${src}`);
+    process.exit(proc.status ?? 1);
+  }
 }
 
 function main() {
@@ -71,10 +96,21 @@ function main() {
   const staging = fs.mkdtempSync(path.join(outDir, ".stage-"));
   const stageSkill = path.join(staging, name);
   fs.mkdirSync(stageSkill);
+  const oversized = [];
   for (const rel of files) {
+    const src = path.join(skillDir, rel);
     const dest = path.join(stageSkill, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(skillDir, rel), dest);
+    if (fs.statSync(src).size > MAX_FILE_BYTES && /\.mjs$/.test(rel)) {
+      minifyForUpload(src, dest);
+    } else {
+      fs.copyFileSync(src, dest);
+    }
+    if (fs.statSync(dest).size > MAX_FILE_BYTES) oversized.push(`${rel} (${fs.statSync(dest).size} bytes)`);
+  }
+  if (oversized.length) {
+    console.error(`files exceed the ${MAX_FILE_BYTES}-byte single-file limit: ${oversized.join(", ")}`);
+    process.exit(1);
   }
   const proc = spawnSync("zip", ["-q", "-9", "-r", zip, "."], { cwd: stageSkill, stdio: "inherit" });
   fs.rmSync(staging, { recursive: true, force: true });

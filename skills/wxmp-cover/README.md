@@ -10,7 +10,11 @@
 > 用 wxmp-cover 给 `复盘.md` 做公众号封面。
 > 用 wxmp-cover 做封面，标题用 `Claude Code 实战指南`，`--mode 头条`。
 
-生成只在本地进行：代码用实际字形轮廓绘制 SVG，再用随包的 resvg WASM 导出不透明 PNG。SVG 也保留，换机器查看不依赖系统字体。Node ≥ 22.20；使用 skill 无需 `npm install`、Chrome、API Key 或发布服务。备选文案由当前 agent 提供，不是命令再请求一个模型。
+生成只在本地进行：代码用实际字形轮廓绘制 SVG，再用 resvg WASM 导出不透明 PNG。SVG 也保留，换机器查看不依赖系统字体。Node ≥ 22.20；使用 skill 无需 `npm install`、Chrome、API Key 或发布服务。备选文案由当前 agent 提供，不是命令再请求一个模型。
+
+### 字体与渲染引擎从哪里来
+
+思源黑体 Bold、思源宋体 Heavy 和 resvg WASM 体积较大（合计约 23 MB）。从 GitHub 安装时它们随包提供，完全离线；从生财 SkillHub 安装时受单文件大小限制不随包，**首次用到某个字体时自动下载那一个**（只用黑体就不下载宋体），渲染时再按需下载 2.4 MB 的 WASM。下载源是固定版本的官方发布，`vendor/assets.manifest.json` 里锁定 SHA-256，校验不通过会拒绝使用并提示手动下载；下载缓存在系统临时目录下的 `skills/wxmp-cover/assets/`，被系统清理后下次用时再下。`--help` 和 `--resolve` 不会触发下载。
 
 ## 内置主题
 
@@ -100,7 +104,7 @@ node scripts/render.mjs --mode sheet --theme ultraviolet --lead 'AI Agent 落地
 
 这里传的是**选定的短词**而非 Markdown 路径。只做 `lead` 时只需传一次 `--lead`，只做 `secondary/single` 时只需两次 `--line`。成功渲染最终封面时 stdout 是 JSON，含实际模式、选中主题、字体、`files[].{layout,lines,svg,png}` 及 `wechat`。把 `wechat` 下的封面字段写入发布副本的同名区即可：默认是 `cover_sheet` 的绝对路径，不必拆图；显式指定 `--mode both` 或保留配置 `"mode": "both"` 仍交付两个路径 `cover`、`secondary_cover`。使用 `--preview-on-fail` 且标题不合格时，返回 `ok: false`、`issues` 与 `preview.{png,svg}`（默认写入系统临时目录 `wxmp-cover/preview-*`，不污染配置的正式 `outputDir`；显式传 `--output-dir` 时写入该目录）。出错时 stderr 给出原因并返回非零状态。相同字体、主题、版式与短词可重建相同的 PNG（输出路径每次不同）。
 
-随包资产及授权见 [来源与许可](assets/licenses/SOURCES.md)。
+字体、WASM 及第三方代码的来源、版本与许可见 [来源与许可](assets/licenses/SOURCES.md)；下载清单见 [`vendor/assets.manifest.json`](vendor/assets.manifest.json)。
 
 ## 致谢
 
