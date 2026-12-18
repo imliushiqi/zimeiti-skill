@@ -207,6 +207,44 @@ class ReviewStandardTests(unittest.TestCase):
                 self.assertIn("SHA-256", readme)
                 self.assertIn(DOWNLOAD_MANIFEST[skill.name].split("/")[-1], readme, "README must point at the download manifest")
 
+    # Outbound HTTP in shipped code, each spelled out in the skill's README (K6). Everything else must
+    # be fetch-free (S7): version 8810 was rejected because upstream's PlantUML extension posted
+    # ```plantuml source to www.plantuml.com while the docs promised offline, mermaid-only rendering.
+    FETCH_CALL_SITES = {
+        "publish-to-wxmp": {
+            "scripts/wxpush.mts": "the user's own wxmp-server, plus remote images named in the note",
+            "engine/diagram-assets/assets.mjs": "pinned font/WASM download on first use",
+            "engine/diagram-assets/resvg.mjs": "wasm-bindgen glue; reached only if initialised without the local WASM (rasterize.mjs always passes bytes)",
+        },
+        "wxmp-cover": {
+            "vendor/assets.mjs": "pinned font/WASM download on first use",
+            "vendor/resvg.mjs": "wasm-bindgen glue; reached only if initialised without the local WASM",
+        },
+    }
+
+    def test_rendering_core_is_offline_and_renders_mermaid_only(self):
+        engine = (SKILLS / "publish-to-wxmp" / "engine" / "engine.mjs").read_text(encoding="utf-8")
+        self.assertNotRegex(engine, r"(?i)plantuml")
+        self.assertNotIn("fetch(", engine)
+        for name in ("README.md", "WXPUSH.md", "DIAGRAMS.md", "SKILL.md"):
+            with self.subTest(doc=name):
+                self.assertIn("plantuml", (SKILLS / "publish-to-wxmp" / name).read_text(encoding="utf-8"),
+                              f"{name} must say that plantuml blocks stay ordinary code blocks")
+
+    def test_fetch_is_confined_to_the_documented_call_sites(self):
+        for skill in skillhub_skills():
+            allowed = self.FETCH_CALL_SITES.get(skill.name, {})
+            for path in self._package_files(skill):
+                if path.suffix not in {".mjs", ".mts", ".js"}:
+                    continue
+                rel = str(path.relative_to(skill))
+                hits = len(re.findall(r"\bfetch\(", path.read_text(encoding="utf-8", errors="ignore")))
+                with self.subTest(skill=skill.name, file=rel):
+                    if rel in allowed:
+                        self.assertGreater(hits, 0, f"{rel} is a documented network boundary; moved? update FETCH_CALL_SITES and the README")
+                    else:
+                        self.assertEqual(hits, 0, f"undocumented fetch( in {rel}: document it in the README or remove it")
+
     def test_prompt_only_skills_do_not_ship_binaries(self):
         """A skill without a download manifest has nothing to fetch: no fonts, wasm or images in its zip."""
         for skill in skillhub_skills():

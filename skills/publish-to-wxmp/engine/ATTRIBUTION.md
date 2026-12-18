@@ -8,7 +8,7 @@
 
 改动:shim 了 `isomorphic-dompurify`(原依赖 jsdom,无法打包)——本工具的输入是用户自己书写的 markdown,属可信源,pass-through 净化可接受;若日后接受不可信输入,必须恢复真实 sanitizer。原引擎的浏览器 `mermaid` 仍为 external;CLI 在进入排版引擎前由独立图表 bundle 将真实 Mermaid 图块转换为 PNG,因此不触发浏览器 Mermaid 分支。
 
-本地扩展:`geek-black.theme.mjs` 注册内置主题;`local-patches.mjs` 在构建时校验并修补样式属性转义、可选的标题 `.content` 包装与微信所需的内联代码/标题样式。补丁不匹配时构建失败,不会覆盖已有 bundle。`wechat-styles.mjs` 在输出边界解析 HTML/CSS,展开内联 CSS 变量并移除自定义属性,避免微信草稿过滤其后的样式;不修改正文或代码中的变量文本。
+本地扩展:`geek-black.theme.mjs` 注册内置主题;`local-patches.mjs` 在构建时校验并修补样式属性转义、可选的标题 `.content` 包装与微信所需的内联代码/标题样式,并整段移除上游的 PlantUML 扩展(上游把 ```plantuml 代码块发往 plantuml.com 在线渲染并在解析时 fetch SVG,与本工具的离线契约冲突;移除后 ```plantuml 保持普通代码块,排版引擎不再含任何网络调用)。补丁不匹配时构建失败,不会覆盖已有 bundle。`wechat-styles.mjs` 在输出边界解析 HTML/CSS,展开内联 CSS 变量并移除自定义属性,避免微信草稿过滤其后的样式;不修改正文或代码中的变量文本。
 
 升级引擎或修改主题/补丁:改 `build.mjs` 默认 ref(或传参),重跑 `node engine/build.mjs`,执行 `npm test`,重新提交产物。不要只手改 bundle。
 

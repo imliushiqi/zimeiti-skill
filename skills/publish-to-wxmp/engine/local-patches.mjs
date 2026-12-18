@@ -9,6 +9,39 @@ function replaceOnce(source, before, after) {
   return source.replace(before, () => after);
 }
 
+// Upstream bundles a PlantUML marked extension: ```plantuml fences become <img> tags pointing at
+// the public plantuml.com server and, with inlineSvg, the renderer fetches the SVG while parsing.
+// The CLI is offline by contract and renders Mermaid only, so the extension is removed entirely
+// and ```plantuml stays an ordinary fenced code block. Refuse the build if upstream reshapes it.
+const PLANTUML_MODULE = "// node_modules/md/packages/core/src/extensions/plantuml.ts\n";
+const PLANTUML_FUNCTIONS = ["encode6bit", "append3bytes", "encode64", "performDeflate", "encodePlantUML",
+  "generatePlantUMLUrl", "renderPlantUMLDiagram", "fetchSvgContent", "createPlantUMLHTML", "markedPlantUML"];
+
+export function stripPlantUML(source) {
+  if (source.split(PLANTUML_MODULE).length !== 2) {
+    throw new Error(`engine patch expected one match: ${PLANTUML_MODULE}`);
+  }
+  const start = source.indexOf(PLANTUML_MODULE);
+  const body = start + PLANTUML_MODULE.length;
+  // esbuild precedes every module with a column-0 `// <path>` comment; the next one ends this module.
+  const next = source.slice(body).search(/^\/\/ \S/m);
+  if (next < 0) throw new Error("engine patch: end of plantuml module not found");
+  const functions = [...source.slice(start, body + next).matchAll(/^(?:async )?function (\w+)\(/gm)].map(m => m[1]);
+  if (functions.join(",") !== PLANTUML_FUNCTIONS.join(",")) {
+    throw new Error(`engine patch: plantuml module changed shape (${functions.join(", ")})`);
+  }
+  source = source.slice(0, start) + source.slice(body + next);
+  // The marked instance's minified name differs between esbuild versions (x, P, ...), so
+  // match the registration by its extension name and keep the match count at exactly one.
+  const registrations = source.match(/^  \w+\.use\(markedPlantUML\(\{[\s\S]*?\}\)\);\n/gm) ?? [];
+  const first = registrations[0]?.indexOf(".use(") ?? -1;
+  if (registrations.length !== 1 || registrations[0].indexOf(".use(", first + 1) !== -1) {
+    throw new Error(`engine patch expected one match: markedPlantUML registration (${registrations.length} found)`);
+  }
+  source = replaceOnce(source, registrations[0], "");
+  return replaceOnce(source, "  markedPlantUML,\n", "");
+}
+
 export function patchEngine(source) {
   // getStyleString is used inside double-quoted HTML attributes throughout the
   // core and its extensions. CSS font names/URLs may themselves contain quotes
@@ -48,5 +81,5 @@ export function patchEngine(source) {
   source = replaceOnce(source,
     '<section class="line-numbers" style="${lineNumberColumnStyles}">',
     '<section class="line-numbers" style="${lineNumberColumnStyles}color:#b3b3b3;">');
-  return source;
+  return stripPlantUML(source);
 }

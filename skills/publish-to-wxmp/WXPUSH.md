@@ -9,7 +9,7 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 - `doctor` — preflight:排版及图表 bundle、WASM/中文字体完整性、config env、API 可达性、服务端声明的拼接封面与留言能力、主题列表。每次会话首个发布前跑。API 地址与 `push` 一样优先使用 `WXMP_API_BASE`，未设置才读配置。
 - `themes` — 列出内置主题和[自定义主题](#themes)，标注来源(`builtin` / `custom`)。
 - `build <note.md> [--theme <name>] [--out <dir>]` — markdown → 内联样式 HTML;Mermaid 图块自动经 Pele → SVG → PNG。默认在机器本地状态的 output 下创建唯一 run dir;`latest` 指向本次 run,包括失败构建(不可上传/推草稿)。`--out` 只接受 output 目录（`~/.local/state/wxmp-publisher/output/`，或 `WXMP_STATE_DIR` 下的 `output/`）里**尚不存在**的一级子目录：目录外路径、已存在的目录（含 `latest` 和以前的 run）一律报错，不创建、不覆盖任何文件；每次显式构建请换一个新目录名。
-- `upload <note.md> [--out <dir>]` — 读取已完成构建中的图片引用(含生成图),上传微信 CDN(`PUT <base>/publish/img`),重写该 run 的 md/html;哈希缓存于 `~/.local/state/wxmp-publisher/image-cache.json`,幂等可重试。原笔记正文不变。
+- `upload <note.md> [--out <dir>]` — 读取已完成构建中的图片引用(含生成图),上传微信 CDN(`PUT <base>/publish/img`),重写该 run 的 md/html;正文里以 `http(s)://` 引用的远程图片先由 CLI 下载再上传,本地图片只读取笔记目录内的文件;哈希缓存于 `~/.local/state/wxmp-publisher/image-cache.json`,幂等可重试。原笔记正文不变。
 - `push <note.md> --title <t> [--digest <d>] [--author <a>] [--source-url <u>] [--comment <off|all|fans>]` — 前提 build+upload 已完成:上传封面素材、创建草稿。打印 `media_id`。默认总是新建草稿。
 - `push <note.md> --update [--media-id <id>]` — 更新已有草稿而不是新建:调 `PUT <base>/publish/update`(微信 `draft/update`,整篇替换,media_id 不变)。`--media-id` 缺省用 `~/.local/state/wxmp-publisher/drafts.json` 里本笔记上次的 media_id;换设备或缓存丢失时手动传。创建和更新均遵循下文构建新鲜度检查。
 - `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 本地静态服务器打开渲染结果,只监听 `127.0.0.1`（局域网其他机器访问不到）;`--watch` 时监听 run dir 产物变化,浏览器自动刷新(upload 重写后的 html 即真实 CDN 图预览)。只提供 `article.html`、本次构建引用的图表 PNG 和笔记目录内以相对路径引用的正文图片;`..`、指向笔记目录外的符号链接、绝对路径和构建元数据(`build.json`、`meta.json`、`article.md`)一律 404,不列目录。
@@ -24,7 +24,7 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 
 ## Diagrams
 
-仅文档中已有的 `mermaid` 图块自动成图;源码示例中的围栏、普通代码块不变。渲染与失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
+仅文档中已有的 `mermaid` 图块自动成图,全程本地完成;`plantuml` 等其他图示语言的代码块、源码示例中的围栏和普通代码块原样保留,不会发送给任何在线渲染服务。渲染与失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。全部联网点见 [README 运行时会联网的地方](README.md#运行时会联网的地方)。
 
 - 本地渲染使用固定版本 Pele、resvg-wasm 及完整 Noto 简体中文字体,无需浏览器或宿主字体。保留 `.mmd`、已展开样式的 `.svg`、`.png`;最终文章仅嵌入 PNG。
 - 源文件修改时间作为时间依赖图表的参考时间,记录在构建元数据中;同一输入和配置可重复生成相同图像。

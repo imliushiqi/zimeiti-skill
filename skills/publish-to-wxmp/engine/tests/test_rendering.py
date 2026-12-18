@@ -245,6 +245,22 @@ renderOptions:
                     self.assertEqual(pre.style["background"], "#f8f8f8")
                     self.assertTrue(any(e.attrs.get("class") == "line-numbers" for e in document.elements))
 
+    def test_plantuml_fences_stay_plain_code_blocks(self):
+        # SkillHub version 8810 was rejected: upstream's PlantUML extension posted ```plantuml
+        # source to www.plantuml.com and inlined the fetched SVG while the docs promised offline,
+        # mermaid-only rendering. Through the real `build`, the fence must stay a code block.
+        note = "# 标题\n\n```plantuml\n@startuml\nAlice -> Bob: hi\n@enduml\n```\n\n```text\nplain\n```\n"
+        html = self.build("default", note_text=note)
+        self.assertNotIn("plantuml.com", html)
+        document = Document(html)
+        self.assertEqual([e for e in document.elements if e.tag == "img"], [], "nothing was rendered or fetched")
+        code = document.first("code")
+        self.assertEqual(code.attrs.get("class"), "language-plantuml")
+        text = code.text.replace("\xa0", " ")  # the code layout emits non-breaking spaces
+        self.assertIn("@startuml", text)
+        self.assertIn("Alice -> Bob: hi", text)
+        self.assertEqual([c.attrs.get("class") for c in document.elements if c.tag == "code"], ["language-plantuml", "language-text"])
+
 
 if __name__ == "__main__":
     unittest.main()

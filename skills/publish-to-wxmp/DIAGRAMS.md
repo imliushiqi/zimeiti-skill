@@ -1,6 +1,6 @@
 # Mermaid rendering
 
-`build` automatically renders existing fenced `mermaid` blocks in the publishing copy with [Pele](https://pele.run/) and converts its SVG to PNG locally. Keep the source note body unchanged. Pele accepts Mermaid syntax; it is not a separate diagram language. All built-in types supported by the bundled version use this path; external Mermaid plugins are outside the supported scope.
+`build` automatically renders existing fenced `mermaid` blocks in the publishing copy with [Pele](https://pele.run/) and converts its SVG to PNG locally. Keep the source note body unchanged. Pele accepts Mermaid syntax; it is not a separate diagram language. All built-in types supported by the bundled version use this path; external Mermaid plugins are outside the supported scope. Only `mermaid` fences take this path: other diagram languages (e.g. `plantuml`) and ordinary code blocks stay as code, and nothing is ever sent to an online rendering service.
 
 - Supported resources are self-contained text and shapes. External images, custom icons and formula typesetting cause an error rather than disappearing silently.
 - Adapt note links before rendering. Diagram web links become labelled references below the image and follow the article's normal endnote rules; Wechat article links remain clickable there.

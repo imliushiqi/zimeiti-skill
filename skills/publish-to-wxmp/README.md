@@ -10,11 +10,25 @@
 
 要求 Node ≥22.20，支持 macOS 与无桌面的 Linux。直接用 `node <skill 目录>/scripts/wxpush.mts ...` 运行，不需要 npm 运行时依赖。
 
-文档中已有的 Mermaid 图表由 Pele、resvg WASM 和 Noto 简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
+文档中已有的 Mermaid 图表由 Pele、resvg WASM 和 Noto 简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。只渲染 `mermaid` 图块:`plantuml` 等其他图示语言的代码块按普通代码块原样保留,不会发送给任何在线渲染服务。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
 ### 图表字体与渲染引擎从哪里来
 
 Noto Sans CJK SC（16 MB）和 resvg WASM（2.4 MB）从 GitHub 安装时随包提供，完全离线；从生财 SkillHub 安装时受单文件大小限制不随包，**首次 `build` 含 mermaid 图块的笔记时自动下载**，两份文件都从固定版本的官方发布获取，`engine/diagram-assets/assets.manifest.json` 里锁定 SHA-256，校验不通过会拒绝使用并提示手动下载；缓存在系统临时目录下的 `skills/publish-to-wxmp/assets/`。没有图表的笔记不会下载任何东西，`doctor` 也不会。
+
+### 运行时会联网的地方
+
+只有下面几处，其余全部离线：
+
+| 时机 | 访问谁 | 做什么 |
+| --- | --- | --- |
+| 首次 `build` 含 `mermaid` 图块的笔记 | `engine/diagram-assets/assets.manifest.json` 里固定版本的官方发布（jsdelivr、unpkg、raw.githubusercontent.com） | 下载 Noto 字体和 resvg WASM，校验 SHA-256 后缓存，之后不再下载 |
+| `doctor`、`upload`、`push` | 你自己配置的 `api_base` 服务端（`/health`、`/publish/img`、`/publish`、`/publish/update`） | 健康检查、图片转存微信 CDN、创建或更新草稿 |
+| `upload` 遇到正文里以 `http(s)://` 引用的远程图片 | 该图片地址 | 先由 CLI 下载，再经你的服务端上传到微信 CDN；本地图片只读取笔记目录内的文件 |
+| `preview` | 仅监听 `127.0.0.1` | 尚未 `upload` 的构建里，远程图片由本机浏览器直接加载 |
+| 运行事件 | 生财 MCP（平台官方能力） | 按 [SKILL.md](SKILL.md) 开头与 `manifest.json` 的 `runEvents` 上报开始、完成、失败和步骤事件；未接入时自动跳过 |
+
+排版引擎完全离线：不加载 CDN 脚本、样式或字体，不调用任何在线图表、图片或渲染服务。只有 `mermaid` 图块会成图，`plantuml` 等其他图示语言的代码块按普通代码块原样保留。
 
 需要配套部署服务端(持有 AppSecret、统一管理 access_token)。服务端不在本 skill 包内，源码与部署步骤见 [SERVER.md](SERVER.md)。
 

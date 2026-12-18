@@ -38,7 +38,7 @@ Body copy stays zh-CN. Adjustments allowed beyond [shared publish-to rules](PUBL
 - `digest` ≤ 120 chars: one sentence the reader gains.
 - **Note references**: Follow [note references](PUBLISH-RULES.md#笔记引用适配) for the article copy (target platform: Wechat Official Account).
 - **Web references**: Preserve non-sensitive, non-note web references and their surrounding prose. Keep Markdown links; for bare non-Wechat URLs or links whose label is the URL, use a short contextual label instead (`[label](URL)`). `build` converts these links to numbered endnotes and deduplicates by URL; `mp.weixin.qq.com` article links remain clickable.
-- **Diagrams**: Render only the note's existing fenced `mermaid` blocks following [`DIAGRAMS.md`](DIAGRAMS.md).
+- **Diagrams**: Render only the note's existing fenced `mermaid` blocks following [`DIAGRAMS.md`](DIAGRAMS.md). Other diagram languages (e.g. `plantuml`) and ordinary code blocks stay as code — never send them to an online renderer.
 - **Redaction**: Follow [redaction](PUBLISH-RULES.md#公开发布前脱敏) for the publishing copy, including Mermaid sources, images, and metadata. Because this skill targets Wechat Official Account (a domestic moderated platform), generalize or irreversibly redact domestic-platform restricted/high-risk tool and service names by default (leaving no raw name or abbreviation fragments).
 - Front-matter and scaffolding are omitted from the rendered article (the tool handles front-matter reads).
 

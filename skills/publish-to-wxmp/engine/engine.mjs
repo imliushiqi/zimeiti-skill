@@ -13785,171 +13785,6 @@ try {
 } catch (e) {
 }
 
-// node_modules/md/packages/core/src/extensions/plantuml.ts
-function encode6bit(b) {
-  if (b < 10) {
-    return String.fromCharCode(48 + b);
-  }
-  b -= 10;
-  if (b < 26) {
-    return String.fromCharCode(65 + b);
-  }
-  b -= 26;
-  if (b < 26) {
-    return String.fromCharCode(97 + b);
-  }
-  b -= 26;
-  if (b === 0) {
-    return `-`;
-  }
-  if (b === 1) {
-    return `_`;
-  }
-  return `?`;
-}
-function append3bytes(b1, b2, b3) {
-  const c12 = b1 >> 2;
-  const c22 = (b1 & 3) << 4 | b2 >> 4;
-  const c3 = (b2 & 15) << 2 | b3 >> 6;
-  const c4 = b3 & 63;
-  let r2 = ``;
-  r2 += encode6bit(c12 & 63);
-  r2 += encode6bit(c22 & 63);
-  r2 += encode6bit(c3 & 63);
-  r2 += encode6bit(c4 & 63);
-  return r2;
-}
-function encode64(data) {
-  let r2 = ``;
-  for (let i2 = 0; i2 < data.length; i2 += 3) {
-    if (i2 + 2 === data.length) {
-      r2 += append3bytes(data.charCodeAt(i2), data.charCodeAt(i2 + 1), 0);
-    } else if (i2 + 1 === data.length) {
-      r2 += append3bytes(data.charCodeAt(i2), 0, 0);
-    } else {
-      r2 += append3bytes(data.charCodeAt(i2), data.charCodeAt(i2 + 1), data.charCodeAt(i2 + 2));
-    }
-  }
-  return r2;
-}
-function performDeflate(input) {
-  try {
-    const inputBytes = new TextEncoder().encode(input);
-    const compressed = deflateSync(inputBytes, { level: 9 });
-    return String.fromCharCode(...compressed);
-  } catch (error) {
-    console.warn(`Deflate compression failed:`, error);
-    return input;
-  }
-}
-function encodePlantUML(plantumlCode) {
-  try {
-    const deflated = performDeflate(plantumlCode);
-    return encode64(deflated);
-  } catch (error) {
-    console.warn(`PlantUML encoding failed, using fallback:`, error);
-    const utf8Bytes = new TextEncoder().encode(plantumlCode);
-    const base64 = btoa(String.fromCharCode(...utf8Bytes));
-    return `~1${base64.replace(/\+/g, `-`).replace(/\//g, `_`).replace(/=/g, ``)}`;
-  }
-}
-function generatePlantUMLUrl(code, options) {
-  const encoded = encodePlantUML(code);
-  const formatPath = options.format === `svg` ? `svg` : `png`;
-  return `${options.serverUrl}/${formatPath}/${encoded}`;
-}
-function renderPlantUMLDiagram(token, options) {
-  const { text: code } = token;
-  const finalCode = !code.trim().includes(`@start`) || !code.trim().includes(`@end`) ? `@startuml
-${code.trim()}
-@enduml` : code;
-  const imageUrl = generatePlantUMLUrl(finalCode, options);
-  if (options.inlineSvg && options.format === `svg`) {
-    const placeholder = `plantuml-placeholder-${Math.random().toString(36).slice(2, 11)}`;
-    fetchSvgContent(imageUrl).then((svgContent) => {
-      const placeholderElement = document.querySelector(`[data-placeholder="${placeholder}"]`);
-      if (placeholderElement) {
-        placeholderElement.outerHTML = createPlantUMLHTML(imageUrl, options, svgContent);
-      }
-    });
-    const containerStyles = options.styles.container ? Object.entries(options.styles.container).map(([key, value]) => `${key.replace(/([A-Z])/g, `-$1`).toLowerCase()}: ${value}`).join(`; `) : ``;
-    return `<div class="${options.className}" style="${containerStyles}" data-placeholder="${placeholder}">
-      <div style="color: #666; font-style: italic;">\u6B63\u5728\u52A0\u8F7DPlantUML\u56FE\u8868...</div>
-    </div>`;
-  }
-  return createPlantUMLHTML(imageUrl, options);
-}
-async function fetchSvgContent(svgUrl) {
-  try {
-    const response = await fetch(svgUrl);
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const svgContent = await response.text();
-    return svgContent.replace(/(<svg[^>]*)\swidth="[^"]*"/g, `$1`).replace(/(<svg[^>]*)\sheight="[^"]*"/g, `$1`).replace(/(<svg[^>]*style="[^"]*?)width:[^;]*;?/g, `$1`).replace(/(<svg[^>]*style="[^"]*?)height:[^;]*;?/g, `$1`);
-  } catch (error) {
-    console.warn(`Failed to fetch SVG content from ${svgUrl}:`, error);
-    return `<div style="color: #666; font-style: italic;">PlantUML\u56FE\u8868\u52A0\u8F7D\u5931\u8D25</div>`;
-  }
-}
-function createPlantUMLHTML(imageUrl, options, svgContent) {
-  const containerStyles = options.styles.container ? Object.entries(options.styles.container).map(([key, value]) => `${key.replace(/([A-Z])/g, `-$1`).toLowerCase()}: ${value}`).join(`; `) : ``;
-  if (svgContent) {
-    return `<div class="${options.className}" style="${containerStyles}">
-      ${svgContent}
-    </div>`;
-  }
-  return `<div class="${options.className}" style="${containerStyles}">
-    <img src="${imageUrl}" alt="PlantUML Diagram" style="max-width: 100%; height: auto;" />
-  </div>`;
-}
-function markedPlantUML(options = {}) {
-  const resolvedOptions = {
-    serverUrl: options.serverUrl || `https://www.plantuml.com/plantuml`,
-    format: options.format || `svg`,
-    className: options.className || `plantuml-diagram`,
-    inlineSvg: options.inlineSvg || false,
-    styles: {
-      container: {
-        textAlign: `center`,
-        margin: `16px 8px`,
-        overflowX: `auto`,
-        ...options.styles?.container
-      }
-    }
-  };
-  return {
-    extensions: [
-      {
-        name: `plantuml`,
-        level: `block`,
-        start(src) {
-          return src.match(/^```plantuml/m)?.index;
-        },
-        tokenizer(src) {
-          const match = /^```plantuml\r?\n([\s\S]*?)\r?\n```/.exec(src);
-          if (match) {
-            const [raw, code] = match;
-            return {
-              type: `plantuml`,
-              raw,
-              text: code.trim()
-            };
-          }
-        },
-        renderer(token) {
-          return renderPlantUMLDiagram(token, resolvedOptions);
-        }
-      }
-    ],
-    walkTokens(token) {
-      if (token.type === `code` && token.lang === `plantuml`) {
-        token.type = `plantuml`;
-      }
-    }
-  };
-}
-
 // node_modules/md/packages/core/src/extensions/ruby.ts
 function markedRuby() {
   return {
@@ -27331,10 +27166,6 @@ function initRenderer(opts) {
     )
   );
   x.use(markedFootnotes());
-  x.use(markedPlantUML({
-    inlineSvg: true
-    // 启用SVG内嵌，适用于微信公众号
-  }));
   x.use(markedRuby());
   return {
     buildAddition,
@@ -36897,7 +36728,6 @@ export {
   markedAlert,
   markedFootnotes,
   markedMarkup,
-  markedPlantUML,
   markedRuby,
   markedSlider,
   markedToc,
