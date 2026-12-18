@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * wxpush — push a markdown note to the Wechat Official Account draft box.
  * Contract: ../WXPUSH.md. Zero npm deps: engine is a prebuilt bundle at
@@ -206,12 +206,12 @@ class OutsideRootError extends Error {
 function resolveInside(root: string, ref: string, label: string): string {
   const rootReal = fs.realpathSync(root);
   const target = path.resolve(rootReal, ref);
-  const rel = path.relative(rootReal, target);
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
-    throw new OutsideRootError(`${label}: outside the note directory: ${path.resolve(root, ref)}`);
+  // Compare canonical paths so platform aliases such as /var → /private/var work.
+  if (ref.split(path.sep).includes(".."))
+    throw new OutsideRootError(`${label}: outside the note directory: ${target}`);
   let real: string;
   try { real = fs.realpathSync(target); }
-  catch { throw new OutsideRootError(`${label} requires a file: ${path.resolve(root, ref)}`); }
+  catch { throw new OutsideRootError(`${label} requires a file inside the note directory: ${path.resolve(root, ref)}`); }
   const realRel = path.relative(rootReal, real);
   if (realRel === "" || realRel.startsWith("..") || path.isAbsolute(realRel))
     throw new OutsideRootError(`${label}: outside the note directory: ${path.resolve(root, ref)}`);
@@ -338,7 +338,21 @@ function saveDrafts(d: Drafts) {
 }
 
 // ---------- preview ----------
-function preview(htmlPath: string, port: number, noteDir: string, watch: boolean) {
+function preview(run: ReturnType<typeof loadBuild>, port: number, watch: boolean) {
+  const { htmlPath, images } = run;
+  const allowed = new Map<string, string>();
+  for (const { src, baseDir } of images) {
+    if (/^(?:[a-z]+:|\/)/i.test(src)) continue;
+    try {
+      const ref = decodeURIComponent(src.split(/[?#]/)[0]);
+      if (path.isAbsolute(ref) || ref.split("/").includes("..") || !/\.(?:png|jpe?g|gif|webp|bmp)$/i.test(ref)) continue;
+      const file = resolveInside(baseDir, ref, "preview");
+      if (path.extname(file).toLowerCase() === path.extname(ref).toLowerCase())
+        allowed.set("/" + path.normalize(ref), file);
+    } catch (error) {
+      if (!(error instanceof OutsideRootError || error instanceof URIError)) throw error;
+    }
+  }
   const clients = new Set<import("node:http").ServerResponse>();
   const server = http.createServer((req, res) => {
     if (watch && req.url === "/__reload") {
@@ -347,31 +361,26 @@ function preview(htmlPath: string, port: number, noteDir: string, watch: boolean
       req.on("close", () => clients.delete(res));
       return;
     }
-    // Only two roots are served: the build directory (the built article and its
-    // generated diagrams) and the note directory (images the article references).
-    // The URL path is decoded, then confined to those roots on the real path;
-    // `..`, symlinks leading outside, build metadata and any request without a
-    // regular-file target answer 404 — never a directory listing, never a crash.
-    let file: string | undefined;
+    // Never use an HTTP request as a filesystem path.
     try {
       const p = decodeURIComponent(req.url!.split("?")[0]);
-      const buildDir = path.dirname(htmlPath);
-      if (p === "/" || p === "/article.html") file = resolveInside(buildDir, "article.html", "preview");
-      else if (p.startsWith("/diagrams/") && !p.includes("/../")) file = resolveInside(buildDir, p.slice(1), "preview");
-      else if (p === "/build.json" || p === "/meta.json" || p === "/article.md") file = undefined;
-      else file = resolveInside(noteDir, p.slice(1), "preview");
-    } catch (error) {
-      if (!(error instanceof OutsideRootError) && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-    const serve = file && fs.existsSync(file) && fs.statSync(file).isFile();
-    if (!serve) { res.writeHead(404); res.end("not found"); return; }
-    const ext = path.extname(file!).toLowerCase();
-    const mime = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" }[ext] || "application/octet-stream";
-    res.writeHead(200, { "content-type": mime });
-    fs.createReadStream(file).pipe(res);
+      const file = p === "/" || p === "/article.html" ? htmlPath : allowed.get(p);
+      if (file && fs.realpathSync(file) === file && fs.statSync(file).isFile()) {
+        const mime = file === htmlPath ? "text/html; charset=utf-8" :
+          "image/" + path.extname(file).slice(1).toLowerCase().replace(/^jpg$/, "jpeg");
+        const data = fs.readFileSync(file);
+        res.writeHead(200, { "content-type": mime, "x-content-type-options": "nosniff" });
+        res.end(data);
+        return;
+      }
+    } catch { /* malformed URL or vanished asset */ }
+    res.writeHead(404);
+    res.end("not found");
   });
-  server.listen(port, () => {
-    const url = `http://localhost:${port}/`;
+  // Loopback only: the preview serves the unpublished draft and the note's images, so it
+  // must not be reachable from other machines on the network.
+  server.listen(port, "127.0.0.1", () => {
+    const url = `http://127.0.0.1:${port}/`;
     console.log(`preview: ${url} (Ctrl-C to stop${watch ? ", watching for rebuilds" : ""})`);
     const opener = process.platform === "darwin" ? "open" : "xdg-open";
     spawnSync(opener, [url], { stdio: "ignore" });
@@ -544,7 +553,7 @@ async function main() {
 
   if (cmd === "preview") {
     const port = Number(flag("port") || 8099);
-    preview(run.htmlPath, port, noteDir, flag("watch") !== undefined);
+    preview(run, port, args.includes("--watch"));
     return;
   }
 

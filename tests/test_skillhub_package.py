@@ -142,6 +142,16 @@ class ReviewStandardTests(unittest.TestCase):
         skip = {"__pycache__", "tests", "node_modules", ".bin", "test-results"}
         return sorted(p for p in skill.rglob("*") if p.is_file() and not skip.intersection(p.relative_to(skill).parts))
 
+    def test_wxmp_uses_skillhub_package_node_and_pinned_server(self):
+        skill = SKILLS / "publish-to-wxmp"
+        for name in ("README.md", "WXPUSH.md", "scripts/wxpush.mts"):
+            self.assertNotIn("npx ", (skill / name).read_text())
+        server = (skill / "SERVER.md").read_text()
+        self.assertNotIn("arm64", server)
+        self.assertNotIn("/main/", server)
+        self.assertRegex(server, r"wxmp-server@sha256:[0-9a-f]{64}")
+        self.assertRegex(server, r"/tree/[0-9a-f]{40}/wxmp-server")
+
     def test_description_is_chinese(self):
         for skill in skillhub_skills():
             fm = frontmatter((skill / "SKILL.md").read_text(encoding="utf-8"))

@@ -14,7 +14,8 @@ let directory;
 test.beforeAll(() => {
   directory = mkdtempSync(path.join(os.tmpdir(), "wxmp-browser-test-"));
   for (const theme of themes) {
-    const out = path.join(directory, theme);
+    // --out must be a not-yet-existing directory inside the state output root (S2).
+    const out = path.join(directory, "state", "output", theme);
     // Test the exact artifact used by upload/push, not a hand-written mock page
     // or renderMarkdown in isolation (which used to hide the CLI font bug).
     execFileSync(process.execPath, [

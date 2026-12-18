@@ -6,11 +6,9 @@
 
 ## 安装
 
-```bash
-npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
-```
+请从[生财 SkillHub](https://scys.com/skillhub/skills/skl_publish-to-wxmp) 安装本版 `0.1.0`，按平台提供的 SHA-256 校验下载包，不要再用 GitHub 默认分支覆盖安装。
 
-要求 Node ≥22.20,正式支持 macOS 与无桌面的 Linux。可直接用 `node <skill 目录>/scripts/wxpush.mts ...`,也可通过 `npx tsx` 运行。
+要求 Node ≥22.20，支持 macOS 与无桌面的 Linux。直接用 `node <skill 目录>/scripts/wxpush.mts ...` 运行，不需要 npm 运行时依赖。
 
 文档中已有的 Mermaid 图表由 Pele、resvg WASM 和 Noto 简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
@@ -35,7 +33,7 @@ export WXMP_API_TOKEN=<与服务端 WX_TOKEN 一致>
 ## 验证
 
 ```bash
-node <skill 目录>/scripts/wxpush.mts doctor   # 检查依赖、服务可达性和拼接封面能力（也兼容 npx tsx）
+node <skill 目录>/scripts/wxpush.mts doctor   # 检查依赖、服务可达性和拼接封面能力
 ```
 
 已设置 `disable-model-invocation: true`，通过显式调用触发（如 `/publish-to-wxmp xx.md`）。使用 `wxmp-cover` 时，默认生成的拼接 PNG 可通过 `wechat.cover_sheet` 直接推送到草稿，头条、次条分别取左右裁区；两张独立图片和普通单封面仍受支持，详见 [WXPUSH 封面](WXPUSH.md#封面)。

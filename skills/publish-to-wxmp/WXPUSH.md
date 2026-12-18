@@ -1,6 +1,6 @@
 # WXPUSH — wxmp-publisher CLI
 
-`node <skill>/scripts/wxpush.mts` (also works via `npx tsx`) — push a Markdown note into the Wechat Official Account draft box. Rendering runs offline on Node ≥22.20, with no runtime npm install: prebuilt engines, WASM and a Chinese font are included in the skill. Official platforms: macOS and headless Linux.
+`node <skill>/scripts/wxpush.mts` — push a Markdown note into the Wechat Official Account draft box. Rendering runs offline on Node ≥22.20, with no runtime npm install: the SkillHub package downloads and verifies the WASM and Chinese font on first diagram use (see [README.md](README.md)). Official platforms: macOS and headless Linux.
 
 Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由配置的 `api_base` 提供);连接受保护的服务端时设置 `WXMP_API_TOKEN`(与服务端 WX_TOKEN 一致)。离线构建无需这两项。
 
@@ -8,15 +8,15 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 
 - `doctor` — preflight:排版及图表 bundle、WASM/中文字体完整性、config env、API 可达性、服务端声明的拼接封面与留言能力、主题列表。每次会话首个发布前跑。API 地址与 `push` 一样优先使用 `WXMP_API_BASE`，未设置才读配置。
 - `themes` — 列出内置主题和[自定义主题](#themes)，标注来源(`builtin` / `custom`)。
-- `build <note.md> [--theme <name>] [--out <dir>]` — markdown → 内联样式 HTML;Mermaid 图块自动经 Pele → SVG → PNG。默认在机器本地状态的 output 下创建唯一 run dir;`latest` 指向本次 run,包括失败构建(不可上传/推草稿)。指定 `--out` 时同样登记本次构建。
+- `build <note.md> [--theme <name>] [--out <dir>]` — markdown → 内联样式 HTML;Mermaid 图块自动经 Pele → SVG → PNG。默认在机器本地状态的 output 下创建唯一 run dir;`latest` 指向本次 run,包括失败构建(不可上传/推草稿)。`--out` 只接受 output 目录（`~/.local/state/wxmp-publisher/output/`，或 `WXMP_STATE_DIR` 下的 `output/`）里**尚不存在**的一级子目录：目录外路径、已存在的目录（含 `latest` 和以前的 run）一律报错，不创建、不覆盖任何文件；每次显式构建请换一个新目录名。
 - `upload <note.md> [--out <dir>]` — 读取已完成构建中的图片引用(含生成图),上传微信 CDN(`PUT <base>/publish/img`),重写该 run 的 md/html;哈希缓存于 `~/.local/state/wxmp-publisher/image-cache.json`,幂等可重试。原笔记正文不变。
 - `push <note.md> --title <t> [--digest <d>] [--author <a>] [--source-url <u>] [--comment <off|all|fans>]` — 前提 build+upload 已完成:上传封面素材、创建草稿。打印 `media_id`。默认总是新建草稿。
 - `push <note.md> --update [--media-id <id>]` — 更新已有草稿而不是新建:调 `PUT <base>/publish/update`(微信 `draft/update`,整篇替换,media_id 不变)。`--media-id` 缺省用 `~/.local/state/wxmp-publisher/drafts.json` 里本笔记上次的 media_id;换设备或缓存丢失时手动传。创建和更新均遵循下文构建新鲜度检查。
-- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 本地静态服务器打开渲染结果;`--watch` 时监听 run dir 产物变化,浏览器自动刷新(upload 重写后的 html 即真实 CDN 图预览)。只提供构建目录里的 `article.html`、生成的 `diagrams/` 和笔记目录内的图片;`..`、指向笔记目录外的符号链接、绝对路径和构建元数据(`build.json`、`meta.json`、`article.md`)一律 404,不列目录。
+- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 本地静态服务器打开渲染结果,只监听 `127.0.0.1`（局域网其他机器访问不到）;`--watch` 时监听 run dir 产物变化,浏览器自动刷新(upload 重写后的 html 即真实 CDN 图预览)。只提供 `article.html`、本次构建引用的图表 PNG 和笔记目录内以相对路径引用的正文图片;`..`、指向笔记目录外的符号链接、绝对路径和构建元数据(`build.json`、`meta.json`、`article.md`)一律 404,不列目录。
 
 ### 构建新鲜度
 
-后续命令默认消费 `latest`,也可用 `--out <dir>` 显式选择构建。`preview`、`upload`、`push` 创建及 `push --update` 共用检查:输入路径归属、笔记内容指纹、构建完成状态,以及本次构建实际所选主题的完整有效配置(正文样式、已有 `renderOptions` 和 `pele`)。检查在启动新预览及任何正文图片上传、封面上传、草稿创建/更新请求之前完成。
+后续命令默认消费 `latest`,也可用 `--out <dir>` 显式选择 output 目录内某次构建的目录（不创建目录，只有 `upload` 会改写该次构建的正文及状态）。`preview`、`upload`、`push` 创建及 `push --update` 共用检查:输入路径归属、笔记内容指纹、构建完成状态,以及本次构建实际所选主题的完整有效配置(正文样式、已有 `renderOptions` 和 `pele`)。检查在启动新预览及任何正文图片上传、封面上传、草稿创建/更新请求之前完成。
 
 另一篇笔记、已变更输入、未完成构建、缺少新鲜度信息的旧格式构建,或所选主题配置已变更、无法解析、已删除,均拒绝消费旧产物并提示重新 `build`。工具不自动重建;重建后按 `build → upload → preview → push` 重新检查并确认。`push` 创建和更新均要求先完成 `upload`。正文图片上传中途失败时，两种推送都不会发出草稿请求；再次 `upload` 会复用已成功图片的哈希缓存，完成 Markdown 和 HTML 的改写后才允许推送。
 
@@ -137,7 +137,7 @@ wechat:
 
 拼接图须为 1340×400 的静态 PNG（≤2 MiB），左 940×400 为头条，右 400×400 为次条。封面在 `push` 时（不是 `upload`）由配套 `wxmp-server` 原样上传一次，新建和更新都设置相同的左右裁区，不拆图、不重编码。仅显式的 `cover_sheet` 或 `--cover-sheet` 启用这一模式；它不能与 `cover` 或 `secondary_cover` 混用，文件无效时不回退。
 
-`doctor` 的 `server health: ok` 只说明服务可达；`server cover_sheet: ok` 表示服务器已声明支持。`not advertised` 不会拦截推送，因为部分已支持的版本尚未声明能力。如果用拼接模式推送却收到 HTTP 400 的 `missing field: cover_base64` 或 `missing or invalid cover_base64`，说明部署仍在使用不认识拼接字段的旧版服务。请在服务端 Compose 文件所在目录执行 `docker compose pull` 和 `docker compose up -d --force-recreate` 后再重试；不要改用 `--cover`，普通封面不会设置拼接裁区。
+`doctor` 的 `server health: ok` 只说明服务可达；`server cover_sheet: ok` 表示服务器已声明支持。`not advertised` 不会拦截推送，因为部分已支持的版本尚未声明能力。如果用拼接模式推送却收到 HTTP 400 的 `missing field: cover_base64` 或 `missing or invalid cover_base64`，说明部署仍在使用不认识拼接字段的旧版服务。请按 [SERVER.md](SERVER.md) 核对并更新固定的镜像摘要后再重试；不要改用 `--cover`，普通封面不会设置拼接裁区。
 
 **两张独立图片**（含 `wxmp-cover --mode both` 的结果）继续分别写两个本地路径。所有相对路径均以发布副本所在目录为准：
 

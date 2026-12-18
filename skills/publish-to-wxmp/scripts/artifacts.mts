@@ -26,13 +26,34 @@ export function themeFingerprint(config: unknown): string {
 
 const hash = (text: string) => crypto.createHash("sha256").update(text).digest("hex");
 
+// A run is one direct child of output/. Resolve the parent first (including
+// /var → /private/var on macOS); never create parents supplied by --out.
+function createRunDirectory(outputRoot: string, out: string): string {
+  const root = fs.realpathSync(outputRoot);
+  const name = path.basename(path.resolve(out));
+  try {
+    if (name.toLowerCase() === "latest" || out.split(path.sep).includes("..") ||
+        fs.realpathSync(path.dirname(path.resolve(out))) !== root) throw new Error("invalid run name");
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir, { mode: 0o700 }); // exclusive, including dangling symlinks
+    return dir;
+  } catch (error) {
+    throw new Error(`--out 必须是 ${root} 下不存在的一级子目录，不能使用 latest：${out}`, { cause: error });
+  }
+}
+
+function runFile(dir: string, name: string) {
+  const file = path.join(dir, name);
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.nlink !== 1) throw new Error(`invalid build file: ${name}`);
+  return file;
+}
+
 export function beginBuild(outputRoot: string, notePath: string, raw: string, out?: string) {
   fs.mkdirSync(outputRoot, { recursive: true });
-  const requested = out ? path.resolve(out) : fs.mkdtempSync(path.join(outputRoot, `${path.basename(notePath, ".md")}-`));
-  fs.mkdirSync(requested, { recursive: true });
-  const dir = fs.realpathSync(requested);
-  const article = path.join(dir, "article.md");
-  if (fs.existsSync(article) && fs.realpathSync(article) === fs.realpathSync(notePath)) throw new Error("output would overwrite the source note: choose a separate --out directory");
+  const dir = out
+    ? createRunDirectory(outputRoot, out)
+    : fs.realpathSync(fs.mkdtempSync(path.join(outputRoot, `${path.basename(notePath, ".md")}-`)));
   const record: BuildRecord = { version: 1, notePath: fs.realpathSync(notePath), sourceHash: hash(raw), state: "building", images: [] };
   saveRecord(dir, record);
   const latest = path.join(outputRoot, "latest");
@@ -42,22 +63,23 @@ export function beginBuild(outputRoot: string, notePath: string, raw: string, ou
   return {
     dir,
     finish(article: Article, images: ImageSource[], theme: BuildTheme, metadata: unknown) {
-      writeArticle(dir, article);
-      fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(metadata, null, 2));
+      fs.writeFileSync(path.join(dir, "article.md"), article.markdown, { flag: "wx" });
+      fs.writeFileSync(path.join(dir, "article.html"), article.html, { flag: "wx" });
+      fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(metadata, null, 2), { flag: "wx" });
       saveRecord(dir, { ...record, images, theme, state: "built" });
     },
   };
 }
 
-function writeArticle(dir: string, { markdown, html }: Article) {
-  fs.writeFileSync(path.join(dir, "article.md"), markdown);
-  fs.writeFileSync(path.join(dir, "article.html"), html);
+// Replace only this run's own artifacts; never write through a pre-existing link.
+function replaceFile(file: string, data: string) {
+  const tmp = file + "." + crypto.randomUUID();
+  fs.writeFileSync(tmp, data, { flag: "wx" });
+  fs.renameSync(tmp, file);
 }
 
 function saveRecord(dir: string, record: BuildRecord) {
-  const target = path.join(dir, "build.json");
-  fs.writeFileSync(target + ".tmp", JSON.stringify(record, null, 2));
-  fs.renameSync(target + ".tmp", target);
+  replaceFile(path.join(dir, "build.json"), JSON.stringify(record, null, 2));
 }
 
 export function loadBuild(outputRoot: string, notePath: string, raw: string, resolveTheme: (name: string) => string, out?: string) {
@@ -65,7 +87,9 @@ export function loadBuild(outputRoot: string, notePath: string, raw: string, res
   let record: BuildRecord;
   try {
     dir = fs.realpathSync(out ? path.resolve(out) : path.join(outputRoot, "latest"));
-    record = JSON.parse(fs.readFileSync(path.join(dir, "build.json"), "utf8"));
+    if (path.dirname(dir) !== fs.realpathSync(outputRoot) || dir === path.dirname(dir))
+      throw new Error("outside output");
+    record = JSON.parse(fs.readFileSync(runFile(dir, "build.json"), "utf8"));
   } catch {
     throw new Error("no verifiable build: run build (and upload) first");
   }
@@ -79,14 +103,23 @@ export function loadBuild(outputRoot: string, notePath: string, raw: string, res
   try { current = resolveTheme(record.theme.name); }
   catch (error) { throw new Error(`build theme cannot be loaded: ${(error as Error).message} — run build (and upload) first`); }
   if (current !== record.theme.fingerprint) throw new Error("build is stale: theme changed — run build (and upload) first");
-  const htmlPath = path.join(dir, "article.html");
+  const htmlPath = runFile(dir, "article.html");
+  const noteDir = fs.realpathSync(path.dirname(notePath));
+  const images = record.images.map(({ src, baseDir }) => {
+    const root = fs.realpathSync(baseDir);
+    if (root !== noteDir && !(root === dir && /^diagrams\/[\w.-]+\.png$/.test(src)))
+      throw new Error("invalid build image directory: run build first");
+    return { src, baseDir: root };
+  });
   return {
-    htmlPath,
+    htmlPath, images,
     async upload(rewrite: (article: Article, images: ImageSource[]) => Promise<Article>) {
       if (record.state === "uploaded") return;
-      const markdownPath = path.join(dir, "article.md");
+      const markdownPath = runFile(dir, "article.md");
       const article = { markdown: fs.readFileSync(markdownPath, "utf8"), html: fs.readFileSync(htmlPath, "utf8") };
-      writeArticle(dir, await rewrite(article, record.images));
+      const rewritten = await rewrite(article, images);
+      replaceFile(markdownPath, rewritten.markdown);
+      replaceFile(htmlPath, rewritten.html);
       const uploaded = { ...record, state: "uploaded" as const };
       saveRecord(dir, uploaded);
       record = uploaded;

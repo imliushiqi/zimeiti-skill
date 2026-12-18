@@ -171,17 +171,20 @@ class DownloadModeTests(unittest.TestCase):
     def test_wxpush_build_fetches_assets_only_when_a_diagram_is_present(self):
         skill = self.install("publish-to-wxmp")
         plain = self.directory / "plain.md"; plain.write_text("# 无图\n\n正文。\n", encoding="utf-8")
-        r = self.run_cli(skill, "build", plain, "--out", self.directory / "run-plain")
+        # --out must name a not-yet-existing directory inside the state output root (S2).
+        out_plain = self.directory / "state/output/run-plain"
+        r = self.run_cli(skill, "build", plain, "--out", out_plain)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.server.hits, [], "a note without mermaid blocks needs no diagram assets")
 
         diagram = self.directory / "diagram.md"
         diagram.write_text("# 有图\n\n```mermaid\nflowchart TD\n  A[开始] --> B{成功?}\n  B --> C[发布]\n```\n", encoding="utf-8")
-        r = self.run_cli(skill, "build", diagram, "--out", self.directory / "run-diagram")
+        out_diagram = self.directory / "state/output/run-diagram"
+        r = self.run_cli(skill, "build", diagram, "--out", out_diagram)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sorted(self.server.hits), ["NotoSansCJKsc-Regular.otf", "resvg.wasm"])
         self.assertIn("首次运行需要下载 NotoSansCJKsc-Regular.otf", r.stderr)
-        pngs = list((self.directory / "run-diagram/diagrams").glob("*.png"))
+        pngs = list((out_diagram / "diagrams").glob("*.png"))
         self.assertEqual(len(pngs), 1)
         self.assertGreater(pngs[0].stat().st_size, 1000)
 

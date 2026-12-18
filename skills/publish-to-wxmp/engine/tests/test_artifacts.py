@@ -99,7 +99,7 @@ class CLIEnvironment(unittest.TestCase):
 
 class ArtifactTests(CLIEnvironment):
     def test_explicit_output_upload_and_push_use_the_built_article(self):
-        out = self.directory / "explicit"
+        out = self.run_dir.parent / "explicit"
         self.cli("build", self.note, "--out", str(out))
         self.cli("upload")
         self.cli("upload")
@@ -315,11 +315,16 @@ class ArtifactTests(CLIEnvironment):
         self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
         self.assertEqual(json.loads(self.requests[1][1])["content"], html)
 
-    def test_explicit_latest_alias_resolves_to_the_real_output_directory(self):
+    def test_explicit_out_cannot_target_the_latest_alias_or_an_existing_run(self):
+        """S2: `latest` and any run directory already on disk are never a valid --out; only a new directory is."""
         self.cli("build")
         previous = self.run_dir
         latest = self.directory / "state/output/latest"
-        self.cli("build", self.note, "--out", str(latest))
+        before = {p.name: p.read_bytes() for p in previous.iterdir()}
+        for target in (latest, previous):
+            with self.subTest(target=target):
+                self.assertIn("--out", self.cli("build", self.note, "--out", str(target), success=False).stderr)
+        self.assertEqual({p.name: p.read_bytes() for p in previous.iterdir()}, before)
         self.assertEqual(latest.resolve(), previous)
         self.cli("upload")
         self.assertEqual(len(self.requests), 1)
@@ -363,6 +368,8 @@ class ArtifactTests(CLIEnvironment):
         note = self.nested_note()
         (note.parent / "link.png").symlink_to(outside / "leak.png")
         (note.parent / "img.png").write_bytes(b"note-image")
+        (note.parent / "private.txt").write_text("private")
+        (note.parent / "unused.png").write_bytes(b"not in the article")
         (note.parent / "plus+name.png").write_bytes(b"plus")
         note.write_text("# 标题\n\n![配图](img.png)\n\n![加号](plus+name.png)\n")
         self.cli("build", note)
@@ -382,17 +389,39 @@ class ArtifactTests(CLIEnvironment):
             for refused in ("/../outside/leak.png", "/..%2foutside/leak.png", "/%2e%2e/outside/leak.png",
                             "/link.png", "/../outside/secret.txt", "/../../../../etc/passwd", "//etc/passwd",
                             "/diagrams/", "/diagrams/../../build.json", "/build.json", "/meta.json", "/article.md",
-                            "/missing.png", "/"):
+                            "/missing.png", "/private.txt", "/unused.png", "/note.md", "/%ZZ", "/"):
                 if refused == "/":
                     continue
                 with self.subTest(refused=refused):
                     request = urllib.request.Request(base + refused)
                     with self.assertRaises(urllib.error.HTTPError) as caught:
                         urllib.request.urlopen(request, timeout=5)
-                    self.assertEqual(caught.exception.code, 404)
+                    with caught.exception as response:
+                        self.assertEqual(response.code, 404)
             # The server is still alive and correct after the refused requests.
             with urllib.request.urlopen(base + "/", timeout=5) as response:
                 self.assertEqual(response.read().decode(), article)
+        finally:
+            process.terminate()
+            process.communicate(timeout=5)
+
+    def test_preview_listens_on_loopback_only(self):
+        """S6: the preview server binds 127.0.0.1 only, so other machines on the network cannot read the draft."""
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        self.cli("build")
+        self.cli_path = ROOT / "scripts/wxpush.mts"
+        process, _ = self.start_preview(self.note, port)
+        try:
+            listeners = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fn"],
+                                       capture_output=True, text=True, timeout=10).stdout
+            self.assertNotEqual(listeners.strip(), "", "lsof must see the preview listener")
+            names = [line[1:] for line in listeners.splitlines() if line.startswith("n")]
+            self.assertTrue(names, "no listener names parsed")
+            for name in names:
+                with self.subTest(listener=name):
+                    self.assertTrue(name.startswith("127.0.0.1:"), f"preview bound to {name}, expected 127.0.0.1 only")
         finally:
             process.terminate()
             process.communicate(timeout=5)
@@ -449,6 +478,65 @@ class ArtifactTests(CLIEnvironment):
         self.assertEqual(self.requests, [])
         self.cli("push", note, "--cover", "cover.png")
         self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
+
+    def test_explicit_output_is_confined_to_the_state_directory_and_never_overwrites(self):
+        """S2: --out may only name a new run directory inside the state output root; it never mkdir's an
+        arbitrary path and never overwrites article.md/html/meta.json/build.json written by an earlier build."""
+        outside = self.directory / "outside"
+        outside.mkdir()
+        (outside / "article.html").write_text("PRECIOUS")
+        for target in (outside, self.directory, self.directory / "does" / "not" / "exist" / "yet"):
+            with self.subTest(target=target):
+                error = self.cli("build", self.note, "--out", str(target), success=False).stderr
+                self.assertIn("--out", error)
+        self.assertEqual((outside / "article.html").read_text(), "PRECIOUS")
+        self.assertFalse((self.directory / "does").exists())
+        self.assertFalse((self.directory / "state/output/latest").exists(), "a refused --out must not become the latest run")
+        self.assertEqual(sorted(p.name for p in (self.directory / "state/output").iterdir()), [], "a refused --out creates nothing")
+        # Inside the output root a fresh directory is fine …
+        run = self.run_dir.parent / "chosen-run"
+        self.cli("build", self.note, "--out", str(run))
+        self.assertEqual((run / "article.html").is_file(), True)
+        self.assertEqual(json.loads((run / "build.json").read_text())["state"], "built")
+        # … but an existing run directory is never overwritten, whatever it holds.
+        before = {p.name: p.read_bytes() for p in run.iterdir()}
+        error = self.cli("build", self.note, "--out", str(run), success=False).stderr
+        self.assertIn("--out", error)
+        self.assertEqual({p.name: p.read_bytes() for p in run.iterdir()}, before)
+        # A symlink that points outside the output root is refused on the real path.
+        (self.directory / "state/output/escape").symlink_to(outside, target_is_directory=True)
+        error = self.cli("build", self.note, "--out", str(self.directory / "state/output/escape"), success=False).stderr
+        self.assertIn("--out", error)
+        self.assertEqual((outside / "article.html").read_text(), "PRECIOUS")
+
+    def test_build_reserves_latest_even_before_first_run(self):
+        latest = self.directory / "state/output/latest"
+        for target in (latest, latest / "subdir"):
+            self.assertIn("--out", self.cli("build", self.note, "--out", str(target), success=False).stderr)
+            self.assertFalse(latest.exists())
+        self.cli("build")
+
+    def test_consumers_reject_escaped_runs_and_redirected_files_before_upload(self):
+        self.cli("build")
+        run = self.run_dir
+        other = self.directory / "copy"
+        shutil.copytree(run, other)
+        latest = self.directory / "state/output/latest"
+        latest.unlink()
+        latest.symlink_to(other)
+        for args in (("--out", str(other)), (), ("--out", str(latest))):
+            with self.subTest(args=args):
+                self.cli("upload", self.note, *args, success=False)
+        for name in ("article.html", "article.md", "build.json"):
+            with self.subTest(name=name):
+                file = run / name
+                original = file.read_bytes()
+                file.unlink()
+                file.symlink_to(other / name)
+                self.cli("upload", self.note, "--out", str(run), success=False)
+                file.unlink()
+                file.write_bytes(original)
+        self.assertEqual(self.requests, [])
 
     def test_output_directory_cannot_overwrite_the_source_article(self):
         note = self.directory / "article.md"

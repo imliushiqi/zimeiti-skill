@@ -72,13 +72,15 @@ class RenderingTests(unittest.TestCase):
                 themes.mkdir(parents=True)
                 (themes / f"{theme}.yaml").write_text(custom_theme, encoding="utf-8")
             note = directory / "note.md"
-            out = directory / "out"
+            state = directory / "state"
+            (state / "output").mkdir(parents=True)
+            out = state / "output" / "run"  # --out must live inside the state directory's output root
             note.write_text(note_text, encoding="utf-8")
             result = subprocess.run(
                 ["node", str(ROOT / "scripts/wxpush.mts"), "build", str(note),
                  "--theme", theme, "--out", str(out)],
                 cwd=directory, capture_output=True, text=True, timeout=15,
-                env={**os.environ, "WXMP_STATE_DIR": str(directory / "state"),
+                env={**os.environ, "WXMP_STATE_DIR": str(state),
                      "HOME": str(directory)},
 
             )

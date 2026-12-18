@@ -74,14 +74,14 @@ gantt
 \`\`\`
 `);
   execFileSync(process.execPath, [path.join(root, "scripts/wxpush.mts"), "build", note,
-    "--theme", "default", "--out", path.join(directory, "out")], {
+    "--theme", "default", "--out", path.join(directory, "state", "output", "run")], {
     env: { ...process.env, HOME: directory, WXMP_STATE_DIR: path.join(directory, "state") },
     timeout: 30000,
   });
-  html = readFileSync(path.join(directory, "out/article.html"), "utf8");
+  html = readFileSync(path.join(directory, "state/output/run/article.html"), "utf8");
   images = new Map([...html.matchAll(/src="(diagrams\/[^\"]+\.png)"/g)].map(match =>
-    [match[1], readFileSync(path.join(directory, "out", match[1]))]));
-  vectors = [...images.keys()].map(name => readFileSync(path.join(directory, "out", name.replace(/\.png$/, ".svg")), "utf8"));
+    [match[1], readFileSync(path.join(directory, "state/output/run", match[1]))]));
+  vectors = [...images.keys()].map(name => readFileSync(path.join(directory, "state/output/run", name.replace(/\.png$/, ".svg")), "utf8"));
   font = readFileSync(path.join(root, "engine/diagram-assets/NotoSansCJKsc-Regular.otf"));
 });
 test.afterAll(() => { if (directory) rmSync(directory, { recursive: true, force: true }); });

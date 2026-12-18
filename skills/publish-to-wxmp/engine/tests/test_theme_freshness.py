@@ -45,7 +45,8 @@ class ThemeFreshnessTests(test_artifacts.CLIEnvironment):
         self.assertEqual(self.requests, before, "no image, cover or draft requests before rebuild")
 
     def test_body_theme_change_blocks_all_consumers_for_latest_and_explicit_output(self):
-        out = self.directory / "explicit"
+        out = (self.directory / "state/output").resolve() / "explicit"
+        self.cli("build", self.note)  # creates the output root an explicit --out must live in
         self.build_selected("--out", str(out))
         self.cli("upload")
         self.cli("push")
@@ -54,12 +55,13 @@ class ThemeFreshnessTests(test_artifacts.CLIEnvironment):
         self.assert_consumers_reject()
         self.assert_consumers_reject("--out", str(out))
         self.assertEqual(self.requests, [])
-        self.build_selected("--out", str(out))
-        self.cli("upload", self.note, "--out", str(out))
-        self.cli("push", self.note, "--out", str(out))
-        self.cli("push", self.note, "--out", str(out), "--update")
+        rebuilt = out.with_name("explicit-rebuilt")
+        self.build_selected("--out", str(rebuilt))
+        self.cli("upload", self.note, "--out", str(rebuilt))
+        self.cli("push", self.note, "--out", str(rebuilt))
+        self.cli("push", self.note, "--out", str(rebuilt), "--update")
         self.assertEqual([path for path, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
-        self.assertIn("#654321", (out / "article.html").read_text())
+        self.assertIn("#654321", (rebuilt / "article.html").read_text())
 
     def test_deleted_or_invalid_selected_theme_requires_rebuild_before_consumption(self):
         original = self.theme.read_text()

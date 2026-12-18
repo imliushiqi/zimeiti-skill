@@ -46,7 +46,7 @@ Done when: the adapted Markdown publishing copy exists in the task workspace, it
 
 ### 3. Build, upload, preview
 
-Run `build` → `upload` → `preview` (`upload` rewrites images to real Wechat CDN URLs; `--watch` refreshes artifacts for that run):
+Run `build` → `upload` → `preview` (`upload` rewrites images to real Wechat CDN URLs; `--watch` refreshes artifacts for that run; the preview server listens on `127.0.0.1` only, so open it on this machine — do not forward the port or expose it to a network):
 
 - **Pre-upload redaction**: Before `upload`, recheck the built article and all images to be uploaded (including generated diagrams) per [redaction](PUBLISH-RULES.md#公开发布前脱敏).
 - **Cover selection & display**: A cover is not required to `build`, `upload` body images, or `preview`, but is required before `push`. Select only an explicitly designated cover per [WXPUSH 封面](WXPUSH.md#封面) and [autonomous decisions](PUBLISH-RULES.md#自主决策与发布前确认) (conversation choice > publishing copy's explicit cover fields; an attachment alone is not a choice; ask if ambiguous or missing; stop rather than substitute if unavailable). Because `preview` renders only the article HTML, show the actual selected cover file(s)/path(s) alongside the preview (for a sheet label left `头条` and right `次条`; for a pair label both).
