@@ -159,7 +159,7 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 
 | code | packageId | 展示名 | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
-| `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已上架，**待下架** | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字）；code 已过时，由 `catchy-title` 接替 |
+| `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已下架（2026-12-18 刘拾柒在网页手动操作） | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字）；code 已过时，由 `catchy-title` 接替 |
 | `catchy-title` | `skl_catchy-title` | 爆款标题生成 | 0.1.0 已上架 | 由 `biaoti` 更名而来，用法改 `/catchy-title`；纯 prompt，5 KB |
 | `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 已上架 | 字体 / WASM 按需下载；包体 98 KB |
 | `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)同号重提，versionId 8506 → 8653） | 首次提交被 S2 驳回：预览服务器未拒 `..`/符号链接，图片与封面路径未限定目录。已修复并补 3 个回归测试；图表字体 / WASM 按需下载；服务端文档指向 GitHub |
