@@ -30,7 +30,7 @@ Done when: `doctor` passes. 上报 `doctor_passed`。
 
 Create a unique task workspace at `<system TMP>/.skills/publish-to-wxmp/<task-id>/`, resolving system TMP with Node's `os.tmpdir()`. Store the adapted Markdown publishing copy, generated covers, and other preparation intermediates in this workspace. CLI configuration and runtime state keep their existing locations per WXPUSH.
 
-Resolve local image and cover references against the original note's directory; use absolute paths in the publishing copy or copy the assets into the workspace and adjust their references. Keep the original assets in place.
+Resolve local image and cover references against the original note's directory. The CLI only reads regular files inside the publishing copy's own directory (checked on the real path: `..`, symlinks leading outside and absolute paths elsewhere are refused with no request sent). So either keep the publishing copy inside the original note's directory and use relative paths, or copy the assets next to the publishing copy in the workspace and point references at those copies. Keep the original assets in place.
 
 Body copy stays zh-CN. Adjustments allowed beyond [shared publish-to rules](PUBLISH-RULES.md), exhaustive:
 

@@ -195,6 +195,38 @@ function effectiveThemeFingerprint(theme: Theme): string {
   });
 }
 
+// ---------- path safety ----------
+// Every local file this CLI reads on behalf of a note (body images, covers and
+// anything the preview server may serve) must resolve to a regular file inside an
+// authorized root. The check runs on the real path, so `..` segments, absolute
+// escapes and symlinks pointing outside the root are all refused.
+class OutsideRootError extends Error {
+  constructor(message: string) { super(message); this.name = "OutsideRootError"; }
+}
+function resolveInside(root: string, ref: string, label: string): string {
+  const rootReal = fs.realpathSync(root);
+  const target = path.resolve(rootReal, ref);
+  const rel = path.relative(rootReal, target);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
+    throw new OutsideRootError(`${label}: outside the note directory: ${path.resolve(root, ref)}`);
+  let real: string;
+  try { real = fs.realpathSync(target); }
+  catch { throw new OutsideRootError(`${label} requires a file: ${path.resolve(root, ref)}`); }
+  const realRel = path.relative(rootReal, real);
+  if (realRel === "" || realRel.startsWith("..") || path.isAbsolute(realRel))
+    throw new OutsideRootError(`${label}: outside the note directory: ${path.resolve(root, ref)}`);
+  if (!fs.statSync(real).isFile()) throw new OutsideRootError(`${label}: not a regular file: ${path.resolve(root, ref)}`);
+  return real;
+}
+
+function checked<T>(resolve: () => T): T {
+  try { return resolve(); }
+  catch (error) {
+    if (error instanceof OutsideRootError) die(error.message);
+    throw error;
+  }
+}
+
 // ---------- images ----------
 type Cache = Record<string, string>; // sha256(source bytes) -> cdn url
 function loadCache(): Cache {
@@ -217,11 +249,10 @@ async function fetchBytes(src: string, noteDir: string): Promise<{ bytes: Buffer
     const mime = h.slice(5).split(";")[0] || "image/png";
     return { bytes: Buffer.from(b64, "base64"), mime, name: "img." + mime.split("/")[1] };
   }
-  return readLocalImage(path.resolve(noteDir, decodeURIComponent(src)));
+  return readLocalImage(checked(() => resolveInside(noteDir, decodeURIComponent(src), "image")));
 }
 
 function readLocalImage(p: string) {
-  if (!fs.existsSync(p)) die(`image not found: ${p}`);
   const buf = fs.readFileSync(p);
   const mime = p.match(/\.(png|gif|jpe?g|webp|bmp)$/i)
     ? "image/" + (p.match(/jpe?g$/i) ? "jpeg" : p.split(".").pop()!.toLowerCase())
@@ -244,9 +275,8 @@ async function uploadImage(bytes: Buffer, mime: string, name: string): Promise<s
 function draftCover(meta: WechatMeta, noteDir: string) {
   const { cover, secondary_cover, cover_sheet } = meta;
   const encode = (key: string, value?: string) => {
-    const file = path.resolve(noteDir, value ?? "");
-    if (!value || !fs.statSync(file, { throwIfNoEntry: false })?.isFile())
-      die(`wechat.${key} requires a file: ${file}`);
+    if (!value) die(`wechat.${key} requires a file`);
+    const file = checked(() => resolveInside(noteDir, value, `wechat.${key}`));
     const { bytes, mime } = readLocalImage(file);
     if (bytes.length > 2 * 1024 * 1024) die(`cover > 2MB: ${file}`);
     return `data:${mime};base64,${bytes.toString("base64")}`;
@@ -317,12 +347,25 @@ function preview(htmlPath: string, port: number, noteDir: string, watch: boolean
       req.on("close", () => clients.delete(res));
       return;
     }
-    let p = req.url!.split("?")[0];
-    if (p === "/") p = "/" + path.basename(htmlPath);
-    const candidates = [path.join(path.dirname(htmlPath), p), path.join(noteDir, p)];
-    const file = candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile());
-    if (!file) { res.writeHead(404); res.end("not found"); return; }
-    const ext = path.extname(file).toLowerCase();
+    // Only two roots are served: the build directory (the built article and its
+    // generated diagrams) and the note directory (images the article references).
+    // The URL path is decoded, then confined to those roots on the real path;
+    // `..`, symlinks leading outside, build metadata and any request without a
+    // regular-file target answer 404 — never a directory listing, never a crash.
+    let file: string | undefined;
+    try {
+      const p = decodeURIComponent(req.url!.split("?")[0]);
+      const buildDir = path.dirname(htmlPath);
+      if (p === "/" || p === "/article.html") file = resolveInside(buildDir, "article.html", "preview");
+      else if (p.startsWith("/diagrams/") && !p.includes("/../")) file = resolveInside(buildDir, p.slice(1), "preview");
+      else if (p === "/build.json" || p === "/meta.json" || p === "/article.md") file = undefined;
+      else file = resolveInside(noteDir, p.slice(1), "preview");
+    } catch (error) {
+      if (!(error instanceof OutsideRootError) && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const serve = file && fs.existsSync(file) && fs.statSync(file).isFile();
+    if (!serve) { res.writeHead(404); res.end("not found"); return; }
+    const ext = path.extname(file!).toLowerCase();
     const mime = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" }[ext] || "application/octet-stream";
     res.writeHead(200, { "content-type": mime });
     fs.createReadStream(file).pipe(res);

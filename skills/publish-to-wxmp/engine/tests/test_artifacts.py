@@ -4,10 +4,14 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -319,6 +323,132 @@ class ArtifactTests(CLIEnvironment):
         self.assertEqual(latest.resolve(), previous)
         self.cli("upload")
         self.assertEqual(len(self.requests), 1)
+
+    def nested_note(self):
+        """The note and its images live in a subdirectory; siblings are outside the note directory."""
+        note_dir = self.directory / "notes"
+        note_dir.mkdir()
+        shutil.copy(self.note, note_dir / "note.md")
+        shutil.copy(self.directory / "cover.png", note_dir / "cover.png")
+        return note_dir / "note.md"
+
+    def start_preview(self, note, port):
+        # Even a regressed preview must never open the development host's browser.
+        commands = self.directory / "commands"
+        commands.mkdir(exist_ok=True)
+        for name in ("open", "xdg-open"):
+            opener = commands / name
+            opener.write_text("#!/bin/sh\nexit 0\n")
+            opener.chmod(0o755)
+        process = subprocess.Popen(["node", str(self.cli_path), "preview", str(note), "--port", str(port)],
+                                   env={**self.env, "PATH": f"{commands}{os.pathsep}{os.environ['PATH']}"},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1) as response:
+                    return process, response.read().decode()
+            except urllib.error.URLError:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    process.kill()
+                    self.fail("preview did not start")
+                time.sleep(0.05)
+
+    def test_preview_only_serves_the_article_diagrams_and_note_images(self):
+        """S2: the preview server refuses .., encoded traversal, symlink escapes and build metadata."""
+        outside = self.directory / "outside"
+        outside.mkdir()
+        (outside / "leak.png").write_bytes(b"leak")
+        (outside / "secret.txt").write_text("do-not-serve")
+        note = self.nested_note()
+        (note.parent / "link.png").symlink_to(outside / "leak.png")
+        (note.parent / "img.png").write_bytes(b"note-image")
+        (note.parent / "plus+name.png").write_bytes(b"plus")
+        note.write_text("# 标题\n\n![配图](img.png)\n\n![加号](plus+name.png)\n")
+        self.cli("build", note)
+        self.cli_path = ROOT / "scripts/wxpush.mts"
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        process, _ = self.start_preview(note, port)
+        try:
+            base = f"http://127.0.0.1:{port}"
+            article = (self.run_dir / "article.html").read_text()
+            with urllib.request.urlopen(base + "/", timeout=5) as response:
+                self.assertEqual(response.read().decode(), article)
+            for served in ("/article.html", "/img.png", "/plus+name.png"):
+                with self.subTest(served=served), urllib.request.urlopen(base + served, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+            for refused in ("/../outside/leak.png", "/..%2foutside/leak.png", "/%2e%2e/outside/leak.png",
+                            "/link.png", "/../outside/secret.txt", "/../../../../etc/passwd", "//etc/passwd",
+                            "/diagrams/", "/diagrams/../../build.json", "/build.json", "/meta.json", "/article.md",
+                            "/missing.png", "/"):
+                if refused == "/":
+                    continue
+                with self.subTest(refused=refused):
+                    request = urllib.request.Request(base + refused)
+                    with self.assertRaises(urllib.error.HTTPError) as caught:
+                        urllib.request.urlopen(request, timeout=5)
+                    self.assertEqual(caught.exception.code, 404)
+            # The server is still alive and correct after the refused requests.
+            with urllib.request.urlopen(base + "/", timeout=5) as response:
+                self.assertEqual(response.read().decode(), article)
+        finally:
+            process.terminate()
+            process.communicate(timeout=5)
+
+    def test_local_images_and_covers_cannot_read_outside_the_note_directory(self):
+        """S2/S6: body images and covers resolve inside the note directory; .., symlinks and absolute paths are refused."""
+        outside = self.directory / "outside"
+        outside.mkdir()
+        (outside / "leak.png").write_bytes(b"leaked-image")
+        note = self.nested_note()
+        (note.parent / "link.png").symlink_to(outside / "leak.png")
+        for ref in ("../outside/leak.png", "link.png", str(outside / "leak.png")):
+            with self.subTest(kind="body image", ref=ref):
+                note.write_text(f"# 标题\n\n![配图]({ref})\n")
+                self.cli("build", note)
+                error = self.cli("upload", note, success=False).stderr
+                self.assertIn("outside the note directory", error)
+        self.assertEqual(self.requests, [])
+        for field in ("cover", "cover_sheet"):
+            for ref in ("../outside/leak.png", "link.png", str(outside / "leak.png")):
+                with self.subTest(field=field, ref=ref):
+                    note.write_text(f"---\nwechat:\n  {field}: {ref}\n---\n# 标题\n")
+                    self.cli("build", note)
+                    self.cli("upload", note)
+                    error = self.cli("push", note, success=False).stderr
+                    self.assertIn(f"wechat.{field}", error)
+                    self.assertIn("outside the note directory", error)
+        # A valid lead cover with an escaping secondary cover is refused on the secondary.
+        note.write_text("---\nwechat:\n  cover: cover.png\n  secondary_cover: link.png\n---\n# 标题\n")
+        self.cli("build", note)
+        self.cli("upload", note)
+        self.requests.clear()
+        error = self.cli("push", note, success=False).stderr
+        self.assertIn("wechat.secondary_cover", error)
+        self.assertIn("outside the note directory", error)
+        self.assertEqual(self.requests, [])
+
+    def test_cli_cover_flags_cannot_read_outside_the_note_directory(self):
+        outside = self.directory / "outside"
+        outside.mkdir()
+        (outside / "leak.png").write_bytes(b"leaked-image")
+        note = self.nested_note()
+        (note.parent / "link.png").symlink_to(outside / "leak.png")
+        note.write_text("---\nwechat:\n  cover: cover.png\n---\n# 标题\n")
+        self.cli("build", note)
+        self.cli("upload", note)
+        self.requests.clear()
+        for flags in (("--cover", "../outside/leak.png"), ("--cover", "link.png"),
+                      ("--cover-sheet", str(outside / "leak.png")),
+                      ("--cover", "cover.png", "--secondary-cover", "link.png")):
+            with self.subTest(flags=flags):
+                error = self.cli("push", note, *flags, success=False).stderr
+                self.assertIn("outside the note directory", error)
+        self.assertEqual(self.requests, [])
+        self.cli("push", note, "--cover", "cover.png")
+        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
 
     def test_output_directory_cannot_overwrite_the_source_article(self):
         note = self.directory / "article.md"

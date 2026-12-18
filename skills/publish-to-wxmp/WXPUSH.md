@@ -12,7 +12,7 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 - `upload <note.md> [--out <dir>]` — 读取已完成构建中的图片引用(含生成图),上传微信 CDN(`PUT <base>/publish/img`),重写该 run 的 md/html;哈希缓存于 `~/.local/state/wxmp-publisher/image-cache.json`,幂等可重试。原笔记正文不变。
 - `push <note.md> --title <t> [--digest <d>] [--author <a>] [--source-url <u>] [--comment <off|all|fans>]` — 前提 build+upload 已完成:上传封面素材、创建草稿。打印 `media_id`。默认总是新建草稿。
 - `push <note.md> --update [--media-id <id>]` — 更新已有草稿而不是新建:调 `PUT <base>/publish/update`(微信 `draft/update`,整篇替换,media_id 不变)。`--media-id` 缺省用 `~/.local/state/wxmp-publisher/drafts.json` 里本笔记上次的 media_id;换设备或缓存丢失时手动传。创建和更新均遵循下文构建新鲜度检查。
-- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 本地静态服务器打开渲染结果;`--watch` 时监听 run dir 产物变化,浏览器自动刷新(upload 重写后的 html 即真实 CDN 图预览)。
+- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 本地静态服务器打开渲染结果;`--watch` 时监听 run dir 产物变化,浏览器自动刷新(upload 重写后的 html 即真实 CDN 图预览)。只提供构建目录里的 `article.html`、生成的 `diagrams/` 和笔记目录内的图片;`..`、指向笔记目录外的符号链接、绝对路径和构建元数据(`build.json`、`meta.json`、`article.md`)一律 404,不列目录。
 
 ### 构建新鲜度
 
@@ -110,6 +110,7 @@ node "<skill>/scripts/wxpush.mts" build "<note.md>" --theme example-midnight
 ## Conventions
 
 - Front-matter `wechat` 下可设 `title`、`digest`、`author`、`source_url`、`comment`；封面与留言见下文。
+- 本地读取边界：正文图片、封面与预览服务器只读取发布副本所在目录内的普通文件（按真实路径校验）。`..`、指向目录外的符号链接和目录外的绝对路径都报错中止，不回退、不猜其他来源；需要引用目录外的图片时先复制进该目录。
 - 微信限制:正文图片 <10MB PNG/JPG/GIF;封面 <2MB;title ≤64 字;digest ≤120 字——工具先本地校验再请求。
 - 用户配置见上文;运行时状态(缓存、output、drafts)仍在 `~/.local/state/wxmp-publisher/`,可用 `WXMP_STATE_DIR` 覆盖。两者均在 skill 目录之外,重装/更新 skill 不受影响。旧 `.bin/` 中仅 `image-cache.json`、`drafts.json` 和 `output/` 在对应目标缺失时复制到状态目录,保留源文件。
 
@@ -123,7 +124,7 @@ node <skill>/scripts/wxpush.mts push note.md --update --cover lead.png --seconda
 node <skill>/scripts/wxpush.mts push note.md --cover-sheet sheet.png
 ```
 
-参数路径和副本字段一样，相对发布副本所在目录解析，也可使用绝对路径。仅当没有传入封面参数时才读取副本字段。指定文件无效或模式冲突即报错，不使用其他来源。未指定封面也可构建、上传正文和预览；到 `push` 时须补齐。会话中换封面用本次参数，不改副本、不重新构建或上传正文；展示新封面并取得确认后再推送。手动修改发布副本仍需重建。
+参数路径和副本字段一样，相对发布副本所在目录解析。两者都只接受发布副本所在目录内的普通文件：含 `..`、绝对路径到目录外、或经符号链接指向目录外的路径一律拒绘，不发任何请求；要把封面放在别处，先复制进发布副本所在目录。仅当没有传入封面参数时才读取副本字段。指定文件无效或模式冲突即报错，不使用其他来源。未指定封面也可构建、上传正文和预览；到 `push` 时须补齐。会话中换封面用本次参数，不改副本、不重新构建或上传正文；展示新封面并取得确认后再推送。手动修改发布副本仍需重建。
 
 **拼接图（wxmp-cover 默认输出）**：把生成结果的 `wechat.cover_sheet` 路径写入发布副本：
 

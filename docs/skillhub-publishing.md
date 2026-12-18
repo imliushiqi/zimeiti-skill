@@ -160,9 +160,9 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 | code | packageId | 展示名 | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
 | `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已上架，**待下架** | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字）；code 已过时，由 `catchy-title` 接替 |
-| `catchy-title` | `skl_catchy-title` | 爆款标题生成 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 由 `biaoti` 更名而来，用法改 `/catchy-title`；纯 prompt，5 KB |
-| `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 字体 / WASM 按需下载；包体 98 KB |
-| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 提交，投稿「Skill 代表作」） | 图表字体 / WASM 按需下载；服务端文档指向 GitHub；包体 744 KB |
+| `catchy-title` | `skl_catchy-title` | 爆款标题生成 | 0.1.0 已上架 | 由 `biaoti` 更名而来，用法改 `/catchy-title`；纯 prompt，5 KB |
+| `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 已上架 | 字体 / WASM 按需下载；包体 98 KB |
+| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)同号重提，versionId 8506 → 8653） | 首次提交被 S2 驳回：预览服务器未拒 `..`/符号链接，图片与封面路径未限定目录。已修复并补 3 个回归测试；图表字体 / WASM 按需下载；服务端文档指向 GitHub |
 
 详情页：`https://scys.com/skillhub/skills/<packageId>`。审核通过后按「发布后：评论、官方反馈、共创」巡检。
 
@@ -176,3 +176,5 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 - **`skillhubCreateGuide` 的 `code` 一旦发布不可改**：大小写、连字符、下划线都固定，`packageId` 由服务端生成。
 - **`selfReview` 只在 `confirm=true` 时传**：预览阶段不传；没有不符合项就不传。
 - **`skillhubPublish` 绑定最后一次预览**：预览后改了包就要重新上传、重新预览，不能直接 confirm。
+- **被驳回的草稿版可以同号覆盖**：`skillhubCreateGuide(packageId, code)` 返回 `mode=new_version` 是常态，但按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)仍保留原 `version` 不升号（仅限从未发布过的 draft / rejected）。审核依据在 `skillhubMySkills` 对应版本的 `reviewResult.reason`，逐条改；不要让作者转述。
+- **S2 路径安全会被真实读代码**：`publish-to-wxmp` 首次提交因预览服务器 `path.join(noteDir, req.url)` 未拒 `..`、图片/封面路径未限定目录被驳回。本地文件读取一律走 `resolveInside()`（按真实路径限定在授权目录，拒 `..`/符号链接/目录外绝对路径），回归测试在 `engine/tests/test_artifacts.py`。
