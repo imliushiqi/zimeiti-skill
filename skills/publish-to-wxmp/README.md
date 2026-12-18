@@ -34,7 +34,16 @@ export WXMP_API_TOKEN=<与服务端 WX_TOKEN 一致>
 node <skill 目录>/scripts/wxpush.mts doctor   # 检查依赖、服务可达性和拼接封面能力（也兼容 npx tsx）
 ```
 
-已设置 `disable-model-invocation: true`，通过显式调用触发（如 `/publish-to-wxmp xx.md`）。使用 `wxmp-cover` 时，默认生成的拼接 PNG 可通过 `wechat.cover_sheet` 直接推送到草稿，头条、次条分别取左右裁区；两张独立图片和普通单封面仍受支持，详见 [WXPUSH 封面](WXPUSH.md#封面)。
+## 使用方式
+
+已设置 `disable-model-invocation: true`，默认不占用上下文，不会由普通提示词自动触发，需通过 `/publish-to-wxmp <指令>` 显式调用：
+
+```text
+/publish-to-wxmp 复盘.md
+/publish-to-wxmp 复盘.md 用 example-midnight 主题，留言设为仅粉丝可留言
+```
+
+使用 `wxmp-cover` 时，先把封面复制到发布副本所在目录，再通过 `wechat.cover_sheet`（或 `--cover-sheet`）直接推送拼接 PNG，头条、次条分别取左右裁区；两张独立图片和普通单封面仍受支持，详见 [WXPUSH 封面](WXPUSH.md#封面)。
 
 ## 自定义主题
 

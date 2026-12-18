@@ -25,6 +25,16 @@ npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 - [wxmp-cover 主题与效果图](skills/wxmp-cover/README.md#内置主题)：默认**珊瑚印刷**，另可选杏纸藏蓝、夜幕紫、薄荷青柠、乌金。[自定义配置](skills/wxmp-cover/README.md#配置)
 - [publish-to-wxmp 配置](skills/publish-to-wxmp/README.md#配置)（需配套服务端）
 
+## 调用方式
+
+本仓库所有 skill 均配置了 `disable-model-invocation: true`，默认不占用上下文，也不会被普通提示词自动触发。使用时请以 `/skill-name <指令>` 显式调用：
+
+```text
+/catchy-title 给 副业选型复盘.md 起几个标题，读者是在职新手
+/wxmp-cover 给 复盘.md 做公众号封面
+/publish-to-wxmp 复盘.md
+```
+
 ## 配置约定
 
 本仓库维护的 skills 将持久化用户设置统一存放在 `~/.config/skills/<skill-name>/config.json`，其中 `<skill-name>` 取 `SKILL.md` frontmatter 的 `name`。

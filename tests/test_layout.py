@@ -99,6 +99,40 @@ class LayoutIntegrityTests(unittest.TestCase):
                     f"{skill_dir.name}/SKILL.md must set disable-model-invocation: true",
                 )
 
+    def test_manual_skills_document_slash_invocation(self):
+        """Skills with disable-model-invocation: true must document /skill-name prompt usage."""
+        root_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("disable-model-invocation: true", root_readme)
+        self.assertNotRegex(
+            root_readme,
+            r"(?m)^> /\S.*\n> /\S",
+            "README.md has adjacent > /... lines that collapse in GFM",
+        )
+
+        skills = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
+        for skill_dir in skills:
+            name = skill_dir.name
+            with self.subTest(skill=name):
+                self.assertIn(f"/{name} ", root_readme, f"README.md must show /{name} <prompt> example")
+
+                readme = (skill_dir / "README.md").read_text(encoding="utf-8")
+                self.assertIn(f"/{name} ", readme, f"{name}/README.md must show /{name} <prompt> example")
+                self.assertNotRegex(
+                    readme,
+                    rf"用\s+`?{re.escape(name)}`?",
+                    f"{name}/README.md must not instruct triggering via natural-language '用 {name}'",
+                )
+                self.assertNotRegex(
+                    readme,
+                    r"(?m)^> /\S.*\n> /\S",
+                    f"{name}/README.md has adjacent > /... lines that collapse in GFM",
+                )
+
+                skill_md = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+                body = re.sub(r"^---\n.*?\n---\n+", "", skill_md, count=1, flags=re.DOTALL)
+                self.assertTrue(body.startswith("# "), f"{name}/SKILL.md must start with an H1 heading after frontmatter")
+                self.assertIn(f"/{name}", body, f"{name}/SKILL.md must document /{name} invocation")
+
     def test_wxmp_cover_workflow_contract(self):
         skill_dir = ROOT / "skills/wxmp-cover"
         skill_md = (skill_dir / "SKILL.md").read_text(encoding="utf-8")

@@ -4,6 +4,10 @@ description: 为微信公众号制作本地文字封面，按用户配置决定�
 disable-model-invocation: true
 ---
 
+# wxmp-cover
+
+本 skill 已配置 `disable-model-invocation: true`，仅由用户以 `/wxmp-cover <指令>` 显式触发。
+
 ## 1. 读配置确定版式与分类输入
 
 从本 skill 的实际安装目录定位 `scripts/render.mjs`（与本文件同级的 `scripts/`）；工作目录留在用户项目。下例的 `$SKILL_DIR` 替换为实际安装目录（不是预置环境变量）。

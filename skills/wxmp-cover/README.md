@@ -1,20 +1,22 @@
 # wxmp-cover
 
-已设置 `disable-model-invocation: true`，通过显式调用触发。生成头条、次条（或单图）还是二者兼有，默认读取你的 `~/.config/skills/wxmp-cover/config.json`（也可用 `--mode` 单次覆盖）：
+已设置 `disable-model-invocation: true`，默认不占用上下文，不会由普通提示词自动触发，需通过 `/wxmp-cover <指令>` 显式调用。生成头条、次条（或单图）还是二者兼有，默认读取你的 `~/.config/skills/wxmp-cover/config.json`（也可用 `--mode` 单次覆盖）：
 
 - **提供了意向标题**：按排版规则检查标题是否合格——合格直接渲染最终结果；不合格生成诊断预览图（含安全区标注与微信 370×157／56×56 实际尺寸示意）并指出具体问题。
 - **未提供意向标题但提供了文章**：先分析文章核心意图，按排版规则给出按意图重要性排序的建议标题及理由，等你选择或明确标题后再生成。
 
 例如：
 
-> 用 wxmp-cover 给 `复盘.md` 做公众号封面。
-> 用 wxmp-cover 做封面，标题用 `Claude Code 实战指南`，`--mode 头条`。
+```text
+/wxmp-cover 给 复盘.md 做公众号封面
+/wxmp-cover 做封面，标题用「Claude Code 实战指南」，--mode 头条
+```
 
 生成只在本地进行：代码用实际字形轮廓绘制 SVG，再用随包的 resvg WASM 导出不透明 PNG。SVG 也保留，换机器查看不依赖系统字体。Node ≥ 22.20；使用 skill 无需 `npm install`、Chrome、API Key 或发布服务。备选文案由当前 agent 提供，不是命令再请求一个模型。
 
 ## 内置主题
 
-默认使用 **04 珊瑚印刷**（`coral-press`）。5 套主题均随包提供，不需要先写配置。可以直接说「用夜幕紫做封面」，也可以用 `--theme ultraviolet` 单次切换。编号仅用于对照效果图。
+默认使用 **04 珊瑚印刷**（`coral-press`）。5 套主题均随包提供，不需要先写配置。可以在调用时指定主题（如 `/wxmp-cover 给 复盘.md 用夜幕紫做封面`），也可以用 `--theme ultraviolet` 单次切换。编号仅用于对照效果图。
 
 | 编号 | 主题 | `--theme` / 配置 `theme` | 配色（底色 / 文字 / 强调条） | 字体 |
 | --- | --- | --- | --- | --- |
@@ -100,7 +102,7 @@ node scripts/render.mjs --mode sheet --lead 'FDE交付' --line 'FDE' --line '交
 node scripts/render.mjs --mode sheet --theme ultraviolet --lead 'AI Agent 落地复盘' --line 'AI Agent' --line '落地复盘'
 ```
 
-这里传的是**选定的短词**而非 Markdown 路径。只做 `lead` 时只需传一次 `--lead`，只做 `secondary/single` 时只需两次 `--line`。成功渲染最终封面时 stdout 是 JSON，含实际模式、选中主题、字体、`files[].{layout,lines,svg,png}` 及 `wechat`。把 `wechat` 下的封面字段写入发布副本的同名区即可：默认是 `cover_sheet` 的绝对路径，不必拆图；显式指定 `--mode both` 或保留配置 `"mode": "both"` 仍交付两个路径 `cover`、`secondary_cover`。使用 `--preview-on-fail` 且标题不合格时，返回 `ok: false`、`issues` 与 `preview.{png,svg}`（默认写入系统临时目录 `wxmp-cover/preview-*`，不污染配置的正式 `outputDir`；显式传 `--output-dir` 时写入该目录）。出错时 stderr 给出原因并返回非零状态。相同字体、主题、版式与短词可重建相同的 PNG（输出路径每次不同）。
+这里传的是**选定的短词**而非 Markdown 路径。只做 `lead` 时只需传一次 `--lead`，只做 `secondary/single` 时只需两次 `--line`。成功渲染最终封面时 stdout 是 JSON，含实际模式、选中主题、字体、`files[].{layout,lines,svg,png}` 及 `wechat`。交给 `publish-to-wxmp` 时，先把封面复制到发布副本所在目录（或将 `--output-dir` 指到该目录），再把 `wechat` 下的封面字段写入发布副本的同名区：默认是 `cover_sheet`，不必拆图；显式指定 `--mode both` 或保留配置 `"mode": "both"` 仍交付两个路径 `cover`、`secondary_cover`。使用 `--preview-on-fail` 且标题不合格时，返回 `ok: false`、`issues` 与 `preview.{png,svg}`（默认写入系统临时目录 `wxmp-cover/preview-*`，不污染配置的正式 `outputDir`；显式传 `--output-dir` 时写入该目录）。出错时 stderr 给出原因并返回非零状态。相同字体、主题、版式与短词可重建相同的 PNG（输出路径每次不同）。
 
 维护者：封面布局在 `scripts/layout.mjs`。修改仓库的共享 `tools/wxmp-graphics/rasterize.mjs` 或升级渲染依赖时，先在仓库根目录运行 `npm run build:wxmp-graphics` 更新两个 skill 的发行文件，再运行 `npm test`。仅验证封面可用 `npm run test:cover`。测试从 CLI 读取真实 PNG，检验安全区、强调条、主题等，不用线上的微信或生图服务。随包资产及授权见 [来源与许可](assets/licenses/SOURCES.md)。
 
