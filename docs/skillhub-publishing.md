@@ -162,7 +162,7 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 | `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已下架（2026-12-18 刘拾柒在网页手动操作） | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字）；code 已过时，由 `catchy-title` 接替 |
 | `catchy-title` | `skl_catchy-title` | 爆款标题生成 | 0.1.0 已上架 | 由 `biaoti` 更名而来，用法改 `/catchy-title`；纯 prompt，5 KB |
 | `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 已上架 | 字体 / WASM 按需下载；包体 98 KB |
-| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)同号重提，versionId 8506 → 8653） | 首次提交被 S2 驳回：预览服务器未拒 `..`/符号链接，图片与封面路径未限定目录。已修复并补 3 个回归测试；图表字体 / WASM 按需下载；服务端文档指向 GitHub |
+| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)同号重提，versionId 8506 → 8653 → 8894，`status=scanning`） | 两次驳回均已修复：① S2 预览服务器未拒 `..`/符号链接、图片与封面路径未限定目录（补 3 个回归测试）；② S7/K6 上游排版引擎自带的 `markedPlantUML` 把 ```plantuml 块发往 plantuml.com，与「只渲染 mermaid、离线」声明冲突——用 `local-patches.mjs` 的 `stripPlantUML` 整段移除，README 列明全部联网点。图表字体 / WASM 按需下载；服务端文档指向 GitHub；详情页 README「字体随包」已改为首次使用时下载 |
 
 详情页：`https://scys.com/skillhub/skills/<packageId>`。审核通过后按「发布后：评论、官方反馈、共创」巡检。
 
@@ -178,3 +178,4 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 - **`skillhubPublish` 绑定最后一次预览**：预览后改了包就要重新上传、重新预览，不能直接 confirm。
 - **被驳回的草稿版可以同号覆盖**：`skillhubCreateGuide(packageId, code)` 返回 `mode=new_version` 是常态，但按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)仍保留原 `version` 不升号（仅限从未发布过的 draft / rejected）。审核依据在 `skillhubMySkills` 对应版本的 `reviewResult.reason`，逐条改；不要让作者转述。
 - **S2 路径安全会被真实读代码**：`publish-to-wxmp` 首次提交因预览服务器 `path.join(noteDir, req.url)` 未拒 `..`、图片/封面路径未限定目录被驳回。本地文件读取一律走 `resolveInside()`（按真实路径限定在授权目录，拒 `..`/符号链接/目录外绝对路径），回归测试在 `engine/tests/test_artifacts.py`。
+- **第三方 bundle 里的隐藏联网会被逐行读出来**：`publish-to-wxmp` 第二次提交因 doocs/md 自带的 `markedPlantUML` 扩展（```plantuml → plantuml.com `<img>` + 解析时 fetch SVG）被 S7/K6 驳回，虽然 SKILL.md/README 只字未提 plantuml。处理：在 `local-patches.mjs` 加 `stripPlantUML`（补丁登记在案，重建不丢），对现有 bundle 应用同一补丁而不整体重建（`engine/build.mjs` 的 npm 依赖未锁定，重建会带入漂移：esbuild 0.28 下多出约 1800 行）；`tests/test_skillhub_package.py` 把 `fetch(` 限定在已文档化的调用点（`wxpush.mts`、`assets.mjs`、resvg glue），`engine/tests` 锁定 ```plantuml 经真实 build 仍是普通代码块。自查联网点要 grep bundle 里的 `fetch(`、`XMLHttpRequest`、`https?://` 逐个核对，不能只看文档声明了什么。
