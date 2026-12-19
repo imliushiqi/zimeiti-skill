@@ -1,8 +1,8 @@
 # WXPUSH — wxmp-publisher CLI
 
-`node <skill>/scripts/wxpush.mts` (also works via `npx tsx`) — push a Markdown note into the Wechat Official Account draft box. Rendering runs offline on Node ≥22.20, with no runtime npm install: prebuilt engines, WASM and a Chinese font are included in the skill. Official platforms: macOS and headless Linux.
+`node <skill>/scripts/wxpush.mts` — push a Markdown note into the Wechat Official Account draft box. Runs on Node ≥22.20, with no runtime npm install: prebuilt engines, WASM and a Chinese font are included in the skill. Official platforms: macOS and headless Linux.
 
-Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由配置的 `api_base` 提供);连接受保护的服务端时设置 `WXMP_API_TOKEN`(与服务端 WX_TOKEN 一致)。离线构建无需这两项。
+Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由配置的 `api_base` 提供);连接受保护的服务端时设置 `WXMP_API_TOKEN`(与服务端 WX_TOKEN 一致)。`build` 无需这两项，但 PlantUML 会联网，见 [运行时联网说明](README.md#运行时联网说明)。
 
 ## Commands
 
@@ -12,7 +12,7 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 - `upload <note.md> [--out <dir>]` — 读取已完成构建中的图片引用(含生成图),上传微信 CDN(`PUT <base>/publish/img`),重写该 run 的 md/html;哈希缓存于 `~/.local/state/wxmp-publisher/image-cache.json`,幂等可重试。原笔记正文不变。
 - `push <note.md> --title <t> [--digest <d>] [--author <a>] [--source-url <u>] [--comment <off|all|fans>]` — 前提 build+upload 已完成:上传封面素材、创建草稿。打印 `media_id`。默认总是新建草稿。
 - `push <note.md> --update [--media-id <id>]` — 更新已有草稿而不是新建:调 `PUT <base>/publish/update`(微信 `draft/update`,整篇替换,media_id 不变)。`--media-id` 缺省用 `~/.local/state/wxmp-publisher/drafts.json` 里本笔记上次的 media_id;换设备或缓存丢失时手动传。创建和更新均遵循下文构建新鲜度检查。
-- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 本地静态服务器打开渲染结果（仅提供构建目录的 `article.html`、`diagrams/` 与笔记目录内的图片，拒绝 `..`、目录外路径、指向目录外的符号链接及构建元数据）；`--watch` 时监听 run dir 产物变化，浏览器自动刷新（`upload` 重写后的 HTML 即真实 CDN 图预览）。
+- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 仅在 `127.0.0.1` 提供 `article.html`、本次构建引用的图表 PNG 和笔记目录内以相对路径引用的正文图片（PNG/JPEG/GIF/WebP/BMP）。`--watch` 时浏览器自动刷新本次构建的产物；刷新脚本仅附在预览响应中，不写入草稿。
 
 ### 构建新鲜度
 
@@ -24,7 +24,7 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 
 ## Diagrams
 
-仅文档中已有的 `mermaid` 图块自动成图;源码示例中的围栏、普通代码块不变。渲染与失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
+`mermaid` 图块在本地成图；`plantuml` 图块由排版引擎请求在线 SVG，构建前须完成源码脱敏。普通代码块不变。渲染与失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
 - 本地渲染使用固定版本 Pele、resvg-wasm 及完整 Noto 简体中文字体,无需浏览器或宿主字体。保留 `.mmd`、已展开样式的 `.svg`、`.png`;最终文章仅嵌入 PNG。
 - 源文件修改时间作为时间依赖图表的参考时间,记录在构建元数据中;同一输入和配置可重复生成相同图像。
@@ -111,7 +111,7 @@ node "<skill>/scripts/wxpush.mts" build "<note.md>" --theme example-midnight
 
 - Front-matter `wechat` 下可设 `title`、`digest`、`author`、`source_url`、`comment`；封面与留言见下文。
 - 微信限制:正文图片 <10MB PNG/JPG/GIF;封面 <2MB;title ≤64 字;digest ≤120 字——工具先本地校验再请求。
-- 路径边界：`upload` 与 `push` 读取的本地正文图片和封面须位于发布副本所在目录内，按真实路径校验，拒绝 `..`、目录外绝对路径和指向目录外的符号链接，越界即报错中止且不发请求；`preview` 仅提供构建目录的 `article.html`、`diagrams/` 与发布副本目录内的文件，其余及越界请求一律返回 404。
+- 路径边界：`upload` 与 `push` 读取的本地正文图片和封面须位于发布副本所在目录内，按真实路径校验，拒绝 `..`、目录外绝对路径和指向目录外的符号链接，越界即报错中止且不发请求；`preview` 只提供上述预览白名单中的文件，其他文件、越界路径与构建元数据一律返回 404。
 - 用户配置见上文;运行时状态(缓存、output、drafts)仍在 `~/.local/state/wxmp-publisher/`,可用 `WXMP_STATE_DIR` 覆盖。两者均在 skill 目录之外,重装/更新 skill 不受影响。旧 `.bin/` 中仅 `image-cache.json`、`drafts.json` 和 `output/` 在对应目标缺失时复制到状态目录,保留源文件。
 
 ### 封面

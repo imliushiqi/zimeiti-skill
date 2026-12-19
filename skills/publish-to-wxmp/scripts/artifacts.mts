@@ -82,6 +82,7 @@ export function loadBuild(outputRoot: string, notePath: string, raw: string, res
   const htmlPath = path.join(dir, "article.html");
   return {
     htmlPath,
+    images: record.images,
     async upload(rewrite: (article: Article, images: ImageSource[]) => Promise<Article>) {
       if (record.state === "uploaded") return;
       const markdownPath = path.join(dir, "article.md");

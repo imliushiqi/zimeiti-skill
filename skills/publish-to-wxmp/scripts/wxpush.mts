@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env node
 /**
  * wxpush — push a markdown note to the Wechat Official Account draft box.
  * Contract: ../WXPUSH.md. Zero npm deps: engine is a prebuilt bundle at
@@ -206,8 +206,9 @@ class OutsideRootError extends Error {
 function resolveInside(root: string, ref: string, label: string): string {
   const rootReal = fs.realpathSync(root);
   const target = path.resolve(rootReal, ref);
-  const rel = path.relative(rootReal, target);
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
+  // Reject traversal up front, but compare containment only after resolving
+  // both paths: macOS may spell the same directory /var or /private/var.
+  if (ref.split(path.sep).includes(".."))
     throw new OutsideRootError(`${label}: outside the note directory: ${path.resolve(root, ref)}`);
   let real: string;
   try { real = fs.realpathSync(target); }
@@ -338,42 +339,59 @@ function saveDrafts(d: Drafts) {
 }
 
 // ---------- preview ----------
-function preview(htmlPath: string, port: number, noteDir: string, watch: boolean) {
+function preview(run: ReturnType<typeof loadBuild>, port: number, noteDir: string, watch: boolean) {
+  const { htmlPath } = run;
+  const buildDir = path.dirname(htmlPath);
+  const noteRoot = fs.realpathSync(noteDir);
+  const allowed = new Map<string, string>();
+  // Only the build's image references can authorize a path, never an HTTP request.
+  for (const { src, baseDir } of run.images) {
+    if (/^(?:[a-z]+:|\/)/i.test(src)) continue;
+    try {
+      const ref = decodeURIComponent(src.split(/[?#]/)[0]);
+      if (path.isAbsolute(ref) || ref.split("/").includes("..") || !/\.(?:png|jpe?g|gif|webp|bmp)$/i.test(ref)) continue;
+      const root = fs.realpathSync(baseDir);
+      if (root !== noteRoot && !(root === buildDir && /^diagrams\/[\w.-]+\.png$/.test(src))) continue;
+      const file = resolveInside(root, ref, "preview");
+      if (path.extname(file).toLowerCase() === path.extname(ref).toLowerCase())
+        allowed.set("/" + path.normalize(ref), file);
+    } catch { /* missing, malformed or out-of-scope images stay unavailable */ }
+  }
   const clients = new Set<import("node:http").ServerResponse>();
   const server = http.createServer((req, res) => {
     if (watch && req.url === "/__reload") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+      res.flushHeaders();
       clients.add(res);
       req.on("close", () => clients.delete(res));
       return;
     }
-    // Only two roots are served: the build directory (the built article and its
-    // generated diagrams) and the note directory (images the article references).
-    // The URL path is decoded, then confined to those roots on the real path;
-    // `..`, malformed encodings, symlinks leading outside, build metadata and
-    // any request without a regular-file target answer 404 — never a directory
-    // listing, never a crash.
-    let file: string | undefined;
     try {
       const p = decodeURIComponent(req.url!.split("?")[0]);
-      const buildDir = path.dirname(htmlPath);
-      if (p === "/" || p === "/article.html") file = resolveInside(buildDir, "article.html", "preview");
-      else if (p.startsWith("/diagrams/")) file = resolveInside(path.join(buildDir, "diagrams"), p.slice("/diagrams/".length), "preview");
-      else if (p === "/build.json" || p === "/meta.json" || p === "/article.md") file = undefined;
-      else file = resolveInside(noteDir, p.slice(1), "preview");
-    } catch (error) {
-      if (!(error instanceof OutsideRootError) && !(error instanceof URIError) && (error as NodeJS.ErrnoException).code !== "ENOENT")
-        throw error;
-    }
-    const serve = file && fs.existsSync(file) && fs.statSync(file).isFile();
-    if (!serve) { res.writeHead(404); res.end("not found"); return; }
-    const ext = path.extname(file!).toLowerCase();
-    const mime = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" }[ext] || "application/octet-stream";
-    res.writeHead(200, { "content-type": mime });
-    fs.createReadStream(file).pipe(res);
+      const file = p === "/" || p === "/article.html" ? htmlPath : allowed.get(p);
+      // Recheck on every request in case a file was replaced with a symlink.
+      if (file && fs.realpathSync(file) === file && fs.statSync(file).isFile()) {
+        const article = file === htmlPath;
+        const mime = article ? "text/html; charset=utf-8" :
+          "image/" + path.extname(file).slice(1).toLowerCase().replace(/^jpg$/, "jpeg");
+        res.writeHead(200, { "content-type": mime, "x-content-type-options": "nosniff", "cache-control": "no-store" });
+        const stream = fs.createReadStream(file);
+        stream.on("error", () => res.destroy());
+        if (article && watch) {
+          // Browser only: the actual article used by upload and push stays script-free.
+          stream.pipe(res, { end: false });
+          stream.on("end", () => res.end('<script>new EventSource("/__reload").onmessage = () => location.reload()</script>'));
+        } else stream.pipe(res);
+        return;
+      }
+    } catch { /* malformed URL or vanished file */ }
+    res.writeHead(404);
+    res.end("not found");
   });
-  server.listen(port, () => {
-    const url = `http://localhost:${port}/`;
+  server.listen(port, "127.0.0.1", () => {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("preview listener unavailable");
+    const url = `http://${address.address}:${address.port}/`;
     console.log(`preview: ${url} (Ctrl-C to stop${watch ? ", watching for rebuilds" : ""})`);
     const opener = process.platform === "darwin" ? "open" : "xdg-open";
     spawnSync(opener, [url], { stdio: "ignore" });
@@ -546,7 +564,7 @@ async function main() {
 
   if (cmd === "preview") {
     const port = Number(flag("port") || 8099);
-    preview(run.htmlPath, port, noteDir, flag("watch") !== undefined);
+    preview(run, port, noteDir, args.includes("--watch"));
     return;
   }
 

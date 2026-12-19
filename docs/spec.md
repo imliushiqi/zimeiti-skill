@@ -25,13 +25,13 @@
 
 - AppSecret 只存在于服务端;本地不接触 access_token。
 - 服务端出口 IP 必须加入公众号 IP 白名单。
-- 排版(markdown → 内联样式 HTML)完全在本地离线完成;服务端只做需要 access_token 的三件事:正文图片上传、封面素材上传、创建草稿。
+- Markdown 排版和 Mermaid 成图在本地完成，例外是 `plantuml` 图块会在构建时将源码发送到 `www.plantuml.com` 请求 SVG;服务端只做需要 access_token 的三件事:正文图片上传、封面素材上传、创建草稿。
 
 ## 3. Skill 设计
 
 - 自包含:`skills/publish-to-wxmp/` 目录携带运行所需的一切(scripts、themes、契约文档);安装 = `npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp`(或项目 `.agents/skills/`)。
 - 用户配置遵循仓库[配置约定](../README.md#配置约定),唯一位置为 `~/.config/skills/publish-to-wxmp/config.json`;不支持配置路径覆盖或旧配置读取/迁移。缺文件使用空配置,不可读或 JSON 损坏则报告路径与原因并中止。运行时状态(image-cache、output、drafts)仍在 `~/.local/state/wxmp-publisher/`,保留 `WXMP_STATE_DIR` 覆盖及从旧 `.bin/` 复制缺失状态的行为。配置和状态均在 skill 目录之外,重装/更新 skill 不覆盖。
-- CLI 入口 `skills/publish-to-wxmp/scripts/wxpush.mts`,Node ≥22.20 可直接运行,也可用 `npx tsx`。macOS/无桌面 Linux 为正式平台;安装目录包含预构建引擎、图表 WASM 和中文字体,运行时不需要 npm install、系统图像库、浏览器或宿主字体。
+- CLI 入口 `skills/publish-to-wxmp/scripts/wxpush.mts`,直接用 Node ≥22.20 运行。macOS/无桌面 Linux 为正式平台;安装目录包含预构建引擎、图表 WASM 和中文字体,运行时不需要 npm install、系统图像库、浏览器或宿主字体。
 - 流程:preflight(doctor)→ 内容适配 → build/upload/preview → push 草稿 → 返回精简推送回执(字段与异常语义见 [SKILL.md](../skills/publish-to-wxmp/SKILL.md#5-close))。原笔记保持只读,是否及如何回写由笔记侧规则决定。
 
 ## 4. CLI 契约摘要
@@ -41,7 +41,7 @@
 - `build <note.md> [--theme <t>] [--out <dir>]` — markdown → 内联样式 HTML,Mermaid 图块自动经 Pele/SVG/PNG 成图。
 - `upload <note.md>` — 从已完成构建发现图片(含生成图),上传微信 CDN,哈希缓存幂等,重写该 run 的 md/html。源笔记正文不变。后续命令也可用 `--out` 明确选择构建;构建新鲜度契约见下文。
 - `push` — 封面素材 + 草稿;本地先校验 title ≤64、digest ≤120、封面 <2MB。
-- `preview [--port] [--watch]` — 本地静态预览;`--watch` 监听产物变化自动刷新浏览器。
+- `preview [--port] [--watch]` — 仅监听 `127.0.0.1`，只提供文章 HTML 和本次构建引用的本地图片；`--watch` 监听产物变化自动刷新浏览器。
 
 Front-matter `wechat: {title, digest, cover, author, source_url}` 覆盖默认值。
 

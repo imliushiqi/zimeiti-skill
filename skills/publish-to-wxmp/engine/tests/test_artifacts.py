@@ -363,8 +363,10 @@ class ArtifactTests(CLIEnvironment):
         note = self.nested_note()
         (note.parent / "link.png").symlink_to(outside / "leak.png")
         (note.parent / "img.png").write_bytes(b"note-image")
+        (note.parent / "private.txt").write_text("private")
+        (note.parent / "unused.png").write_bytes(b"unused")
         (note.parent / "plus+name.png").write_bytes(b"plus")
-        note.write_text("# 标题\n\n![配图](img.png)\n\n![加号](plus+name.png)\n")
+        note.write_text("# 标题\n\n![配图](img.png)\n\n![加号](plus+name.png)\n\n![链接](link.png)\n\n![文本](private.txt)\n")
         self.cli("build", note)
         self.cli_path = ROOT / "scripts/wxpush.mts"
         with socket.socket() as listener:
@@ -379,7 +381,11 @@ class ArtifactTests(CLIEnvironment):
             for served in ("/article.html", "/img.png", "/plus+name.png"):
                 with self.subTest(served=served), urllib.request.urlopen(base + served, timeout=5) as response:
                     self.assertEqual(response.status, 200)
-            for refused in ("/../outside/leak.png", "/..%2foutside/leak.png", "/%2e%2e/outside/leak.png",
+                    self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+            (note.parent / "img.png").unlink()
+            (note.parent / "img.png").symlink_to(outside / "leak.png")
+            for refused in ("/private.txt", "/unused.png", "/note.md", "/img.png", "/__reload",
+                            "/../outside/leak.png", "/..%2foutside/leak.png", "/%2e%2e/outside/leak.png",
                             "/%E0%A4%A", "/link.png", "/../outside/secret.txt", "/../../../../etc/passwd",
                             "//etc/passwd", "/diagrams/", "/diagrams/../../build.json", "/build.json",
                             "/meta.json", "/article.md", "/missing.png"):
@@ -387,7 +393,8 @@ class ArtifactTests(CLIEnvironment):
                     request = urllib.request.Request(base + refused)
                     with self.assertRaises(urllib.error.HTTPError) as caught:
                         urllib.request.urlopen(request, timeout=5)
-                    self.assertEqual(caught.exception.code, 404)
+                    with caught.exception as response:
+                        self.assertEqual(response.code, 404)
             # The server is still alive and correct after the refused requests.
             with urllib.request.urlopen(base + "/", timeout=5) as response:
                 self.assertEqual(response.read().decode(), article)
@@ -427,6 +434,14 @@ class ArtifactTests(CLIEnvironment):
         self.assertIn("wechat.secondary_cover", error)
         self.assertIn("outside the note directory", error)
         self.assertEqual(self.requests, [])
+
+    def test_absolute_cover_under_an_aliased_note_directory(self):
+        note = self.nested_note()
+        alias = self.directory / "alias"
+        alias.symlink_to(note.parent, target_is_directory=True)
+        self.cli("build", note)
+        self.cli("upload", note)
+        self.cli("push", alias / note.name, "--cover", str(alias / "cover.png"))
 
     def test_cli_cover_flags_cannot_read_outside_the_note_directory(self):
         outside = self.directory / "outside"

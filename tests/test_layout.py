@@ -149,6 +149,25 @@ class LayoutIntegrityTests(unittest.TestCase):
         for token in ("--resolve", "--preview-on-fail", "--check"):
             self.assertIn(token, readme, f"wxmp-cover/README.md missing CLI documentation: {token}")
 
+    def test_wxmp_runtime_network_contract(self):
+        skill = ROOT / "skills/publish-to-wxmp"
+        cli = skill / "scripts/wxpush.mts"
+        self.assertEqual(cli.read_text().splitlines()[0], "#!/usr/bin/env node")
+        readme = (skill / "README.md").read_text()
+        for item in ("www.plantuml.com", "api_base", "远程图片", "127.0.0.1", "微信 CDN"):
+            self.assertIn(item, readme)
+        # Review new fetch sites against the README. resvg's URL fallback is
+        # bundled but unused: rasterize.mjs passes local WASM bytes.
+        calls = {}
+        for path in skill.rglob("*"):
+            if path.suffix not in (".mjs", ".mts", ".js") or {"tests", "node_modules"} & set(path.parts):
+                continue
+            count = len(re.findall(r"\bfetch\s*\(", path.read_text()))
+            if count:
+                calls[path.relative_to(skill).as_posix()] = count
+        self.assertEqual(calls, {"scripts/wxpush.mts": 5, "engine/engine.mjs": 1,
+                                 "engine/diagram-assets/resvg.mjs": 1})
+
     def test_docs_markdown_links_resolve(self):
         """Relative markdown links and section anchors in repo docs/skills resolve."""
         skip = {"node_modules", ".git", ".venv", "__pycache__", "test-results", ".bin"}
@@ -180,6 +199,10 @@ class LayoutIntegrityTests(unittest.TestCase):
                 if target.startswith(("http", "~", "/")):
                     continue
                 resolved = (doc.parent / target).resolve()
+                if doc.is_relative_to(ROOT / "skills"):
+                    package = ROOT / "skills" / doc.relative_to(ROOT / "skills").parts[0]
+                    self.assertTrue(resolved.is_relative_to(package),
+                                    f"{doc.relative_to(ROOT)} links outside standalone skill: {target}")
                 self.assertTrue(
                     resolved.exists(),
                     f"{doc.relative_to(ROOT)} links to missing file: {target}",

@@ -34,6 +34,7 @@ BROWSER_EXECUTABLE_PATH="/absolute/path/to/google-chrome" npm test
 | --- | --- |
 | `bundle.test.mjs` | 样式属性转义、主题真源与 bundle 一致、注册不污染 default、构建补丁遇到上游漂移时拒绝继续 |
 | `test_rendering.py` | 真实 `wxpush build` 输出经 HTMLParser 解析后仍有完整样式;四个内置主题无 CSS 自定义属性或未解析的变量引用;自定义主题变量、局部覆盖、继承与嵌套回退;正文代码中的 `var(...)` 不被替换;双层标题;正文和引用间距;容器与参考链接;内联代码布局;YAML 主题继承和含引号/`&`/`<`/`>` 的字体名往返 |
+| `browser/preview.spec.mjs` | 用真实 Chrome 验证本机预览、末尾 `--watch` 参数、产物变化自动刷新及草稿 HTML 不受影响 |
 | `test_upload.py` | 真实 `build → upload` 经本地 HTTP 图片服务后,含 `&` 的图片地址仍能正确重写为 CDN 地址,且主题样式不丢失 |
 | `test_artifacts.py` | 构建归属与内容指纹、显式输出目录、重复上传、原样代码保留、模拟草稿消费同一 HTML,错误输入在网络请求前被拒绝;实际拼接封面交接、`doctor` 使用实际推送地址检查能力、旧服务拒绝拼接图时提示升级且不重试 |
 | `test_config.py` | 临时 HOME 下通过真实 CLI 验证唯一配置地址、旧路径与路径环境变量被忽略、缺配置默认值、JSON/权限错误及诊断路径;配置不迁移而旧运行状态仍复制 |

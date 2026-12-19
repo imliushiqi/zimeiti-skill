@@ -10,11 +10,23 @@
 npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 ```
 
-要求 Node ≥22.20,正式支持 macOS 与无桌面的 Linux。可直接用 `node <skill 目录>/scripts/wxpush.mts ...`,也可通过 `npx tsx` 运行。
+要求 Node ≥22.20,正式支持 macOS 与无桌面的 Linux。直接用 `node <skill 目录>/scripts/wxpush.mts ...` 运行。
 
 文档中已有的 Mermaid 图表由随包 Pele、resvg WASM 和完整简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。字体/WASM 约 19 MB(未压缩),另有预构建 JS。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
-需要配套部署服务端(持有 AppSecret、统一管理 access_token),见 [wxmp-server/deploy.md](../../wxmp-server/deploy.md)。
+需要配套部署服务端(持有 AppSecret、统一管理 access_token),见 [wxmp-server 部署指南](https://github.com/imliushiqi/zimeiti-skill/blob/main/wxmp-server/deploy.md)与[安全设计](https://github.com/imliushiqi/zimeiti-skill/blob/main/docs/security.md)。
+
+## 运行时联网说明
+
+普通 Markdown 排版和 Mermaid 成图在本地完成。**如果有 `plantuml` 代码块，仅执行 `build` 就会向第三方发送图表源码**，不必等到上传或推送。请先在发布副本中脱敏；需要离线时，可把该代码块的语言标记改为 `text` 展示源码。
+
+| 操作 | 访问对象与用途 |
+| --- | --- |
+| `build` 遇到 PlantUML | 排版引擎将图表源码编码到请求 URL 中，访问 `https://www.plantuml.com/plantuml` 获取 SVG。编码不是加密。 |
+| `doctor` | 检查所配置的 `api_base` 服务端是否可达及支持哪些功能。 |
+| `upload` | 先从正文中引用的 HTTP(S) 地址下载远程图片，再将未命中缓存的图片经服务端上传到微信 CDN。 |
+| `preview` | 预览服务只监听 `127.0.0.1`。浏览器会直接加载 HTML 中的远程资源，包括上传后的微信 CDN 图片。 |
+| `push` / `push --update` | 通过服务端检查所需能力、上传封面并创建或更新草稿，发送正文 HTML 和草稿元数据。 |
 
 ## 配置
 
@@ -31,7 +43,7 @@ export WXMP_API_TOKEN=<与服务端 WX_TOKEN 一致>
 ## 验证
 
 ```bash
-node <skill 目录>/scripts/wxpush.mts doctor   # 检查依赖、服务可达性和拼接封面能力（也兼容 npx tsx）
+node <skill 目录>/scripts/wxpush.mts doctor   # 检查依赖、服务可达性和拼接封面能力
 ```
 
 ## 使用方式
