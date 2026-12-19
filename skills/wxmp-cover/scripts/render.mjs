@@ -74,7 +74,6 @@ async function main() {
 
   const { mode, root, previewRoot, configFile, configExists, theme, style } = settings(values);
   const layouts = mode === 'both' ? ['lead', 'secondary'] : [mode];
-  const font = loadFont(style);
 
   if (values.resolve) {
     const panels = panelDescriptors(mode);
@@ -96,6 +95,7 @@ async function main() {
     return;
   }
 
+  const font = loadFont(style);
   const leadLines = values.lead ?? [];
   const secondaryLines = values.line ?? [];
 

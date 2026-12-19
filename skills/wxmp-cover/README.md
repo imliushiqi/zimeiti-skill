@@ -86,7 +86,7 @@ node scripts/render.mjs --theme my-coral --mode sheet --lead 'AI Agent 落地复
 在本 skill 目录执行（可用 `--help` 查看参数）：
 
 ```bash
-# 1. 解析当前生效配置（确认生成头条、次条还是二者兼有），不生成文件
+# 1. 解析当前生效配置和版式，不生成文件；字体文件在校验文案或渲染时才读取、验证
 node scripts/render.mjs --resolve
 
 # 2. 仅校验文案是否符合排版规则，不生成文件

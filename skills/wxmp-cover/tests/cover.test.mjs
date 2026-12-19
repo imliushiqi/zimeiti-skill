@@ -173,6 +173,15 @@ test('explicit theme beats config; custom styles coexist with built-ins without 
   assert.match(unknown.stderr, /unknown theme/);
 });
 
+test('resolve reports font settings without opening the font, check still validates it', t => {
+  const { configure, render, run } = environment(t);
+  configure({ theme: 'brand', themes: { brand: { fontWeight: 700, fontFiles: { 700: 'missing.ttf' } } } });
+  assert.equal(path.basename(render('--resolve').fontFile), 'missing.ttf');
+  const result = run('--check', ...titles);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /missing\.ttf/);
+});
+
 test('bad settings and unavailable fonts give actionable errors, never a silent fallback', t => {
   const { configure, config, run, tmp } = environment(t);
   const font = fileURLToPath(new URL('../assets/SourceHanSerifCN-Heavy.otf', import.meta.url));
