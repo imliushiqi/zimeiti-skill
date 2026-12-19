@@ -6,6 +6,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { buildBundle } from "../../skills/publish-to-wxmp/engine/rebuild.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const engine = path.resolve(here, "../../skills/publish-to-wxmp/engine");
@@ -65,26 +66,7 @@ try {
     }
   }
   fs.writeFileSync(path.join(licenses, "npm-NOTICES.txt"), notices.join("\n"));
-  // Pele 1.13 repeats sparse Venn colors. Only our nonempty theme palette
-  // requests positional overrides; the unconfigured renderer stays unchanged.
-  // This private render option cannot be supplied by Mermaid graph config.
-  const peleFile = path.join(temporary, "node_modules/pele/dist/pele.js");
-  let pele = fs.readFileSync(peleFile, "utf8");
-  const patches = [
-    ['function Zw(e,t){', 'function Zw(e,t,preserveSlots){'],
-    ['let n=Kw[e];if(n===void 0)return;let r=[];',
-      'let n=Kw[e];if(n===void 0)return;if(e==="venn"&&preserveSlots)n={...n,repeat:false};let r=[];'],
-    ['function Nm(e,t){let n=Zw(e,Cm(t.themeVariables));',
-      'function Nm(e,t,preserveSlots){let n=Zw(e,Cm(t.themeVariables),preserveSlots);'],
-    ['Im(Nm(n,a),', 'Im(Nm(n,a,t.__wxmpPreserveSeriesSlots===true),'],
-  ];
-  for (const [expected, replacement] of patches) {
-    if (pele.split(expected).length !== 2) throw new Error(`Pele Venn compatibility patch drift: ${expected}`);
-    pele = pele.replace(expected, replacement);
-  }
-  fs.writeFileSync(peleFile, pele);
-  fs.copyFileSync(path.join(engine, "diagrams.mjs"), path.join(temporary, "entry.mjs"));
-  execFileSync(path.join(modules, ".bin/esbuild"), ["entry.mjs", "--bundle", "--platform=node", "--format=esm", "--external:./diagram-assets/rasterize.mjs", "--external:./diagram-assets/assets.mjs", "--outfile=diagrams.bundle.mjs"], { cwd: temporary, stdio: "inherit" });
+  const bundles = buildBundle("graphics", temporary);
 
   fs.mkdirSync(coverVendor, { recursive: true });
   for (const dir of [assets, coverVendor]) {
@@ -95,7 +77,7 @@ try {
   fs.copyFileSync(path.join(assets, "resvg.wasm"), path.join(coverVendor, "resvg.wasm"));
   fs.copyFileSync(path.join(modules, "opentype.js/dist/opentype.min.js"), path.join(coverVendor, "opentype.cjs"));
   fs.writeFileSync(path.join(assets, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  fs.copyFileSync(path.join(temporary, "diagrams.bundle.mjs"), path.join(engine, "diagrams.bundle.mjs"));
+  for (const [name, bytes] of Object.entries(bundles)) fs.writeFileSync(path.join(engine, name), bytes);
   console.log("built diagram bundle and distributed the locked offline raster runtime to both skills");
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });

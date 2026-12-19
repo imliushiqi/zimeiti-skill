@@ -42,19 +42,28 @@ function walk(dir, base = dir, out = []) {
   return out.sort().filter(rel => !DOWNLOAD_ON_DEMAND.includes(rel));
 }
 
-// A prebuilt bundle that sits just over the single-file limit is minified for the
-// upload only. esbuild --minify is semantics-preserving; the repository copy stays
-// readable and the engine tests still run against it.
-function minifyForUpload(src, dest) {
-  // Same esbuild pin as tools/wxmp-graphics, so the minified bundle is produced by the
-  // exact version that built the readable one.
-  const lock = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "wxmp-graphics", "package.json"), "utf8"));
-  const proc = spawnSync("npx", ["--yes", `esbuild@${lock.dependencies.esbuild}`, src, "--minify", "--platform=node", "--format=esm", `--outfile=${dest}`],
-    { stdio: ["ignore", "ignore", "inherit"] });
-  if (proc.status !== 0) {
-    console.error(`minify failed for ${src}`);
-    process.exit(proc.status ?? 1);
+// Keep repository-only writers out of the SkillHub install. The stand-alone verifier
+// uses the same graphics lock as the maintainer build, never a second editable copy.
+function packageFiles(name, skillDir) {
+  const files = new Map(walk(skillDir).map(rel => [rel, path.join(skillDir, rel)]));
+  if (name === "publish-to-wxmp") {
+    files.delete("engine/build.mjs");
+    files.delete("engine/build-diagrams.mjs");
+    for (const file of ["package.json", "package-lock.json"]) {
+      files.set("engine/locks/graphics/" + file, path.join(ROOT, "tools/wxmp-graphics", file));
+    }
+    for (const bundle of ["engine.mjs", "diagrams.bundle.mjs"]) {
+      const { sha256, inputs } = JSON.parse(fs.readFileSync(files.get("engine/" + bundle + ".sources.json")));
+      for (const [file, expected] of Object.entries({ ...inputs, [bundle]: sha256 })) {
+        const source = files.get("engine/" + file);
+        if (!source || createHash("sha256").update(fs.readFileSync(source)).digest("hex") !== expected) {
+          throw new Error(`stale ${bundle}: ${file} changed; rebuild before packing`);
+        }
+      }
+    }
   }
+  if (files.size > 200) throw new Error(`SkillHub accepts at most 200 files, got ${files.size}`);
+  return files;
 }
 
 function main() {
@@ -78,9 +87,9 @@ function main() {
     process.exit(2);
   }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  const files = walk(skillDir);
+  const files = packageFiles(name, skillDir);
   for (const required of ["manifest.json", "SKILL.md"]) {
-    if (!files.includes(required)) {
+    if (!files.has(required)) {
       console.error(`package root missing ${required}`);
       process.exit(1);
     }
@@ -97,15 +106,10 @@ function main() {
   const stageSkill = path.join(staging, name);
   fs.mkdirSync(stageSkill);
   const oversized = [];
-  for (const rel of files) {
-    const src = path.join(skillDir, rel);
+  for (const [rel, src] of files) {
     const dest = path.join(stageSkill, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    if (fs.statSync(src).size > MAX_FILE_BYTES && /\.mjs$/.test(rel)) {
-      minifyForUpload(src, dest);
-    } else {
-      fs.copyFileSync(src, dest);
-    }
+    fs.copyFileSync(src, dest);
     if (fs.statSync(dest).size > MAX_FILE_BYTES) oversized.push(`${rel} (${fs.statSync(dest).size} bytes)`);
   }
   if (oversized.length) {
@@ -126,7 +130,7 @@ function main() {
     console.error(`zip is ${sizeBytes} bytes, over the SkillHub limit of ${MAX_BYTES}`);
     process.exit(1);
   }
-  console.log(JSON.stringify({ zip, sha256, sizeBytes, code: manifest.code, version: manifest.version, fileCount: files.length }, null, 2));
+  console.log(JSON.stringify({ zip, sha256, sizeBytes, code: manifest.code, version: manifest.version, fileCount: files.size }, null, 2));
 }
 
 main();

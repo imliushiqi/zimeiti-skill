@@ -51,7 +51,7 @@ git merge origin/main
 | **C1/C3** 承诺真实 | README 不写「几分钟搞定」「阅读量翻倍」；示例数字须有依据 |
 | **K1** front matter | `name`、`description` 非空 |
 | **K3** 引用文件在包内 | `SKILL.md` / README 里的相对链接不能逃出 skill 目录 |
-| **K5** 依赖固定版本 | 运行时无 npm 依赖；字体/WASM 随包并记录 SHA-256 |
+| **K5** 依赖固定版本 | 运行时无 npm 依赖；字体/WASM 按需下载并核验 SHA-256；公众号包附带独立复核脚本、依赖锁和源码索引 |
 | **K6** 外部能力说明 | 使用 scys-mcp 上报运行事件属平台官方能力；其他外部服务（wxmp-server）在 README/SKILL.md 说明 |
 | **E0** 运行上报引导句 | `SKILL.md` front matter 之后第一段，原文照抄 |
 | **E1/E2** 事件声明一致 | `manifest.json.runEvents` 的 `key` 与 `SKILL.md` 步骤标记一致；事件不含用户内容 |
@@ -120,7 +120,9 @@ node tools/skillhub-pack.mjs wxmp-cover      # 输出 /tmp/skillhub/wxmp-cover-0
 node tools/skillhub-pack.mjs publish-to-wxmp
 ```
 
-脚本只打包 `skills/<name>/` 下的文件，自动排除 `__pycache__`、`.DS_Store`、`tests/`、`node_modules`，并校验根目录含 `manifest.json` 与 `SKILL.md`、体积 ≤ 20 971 520 字节。
+脚本打包 `skills/<name>/` 下的文件，自动排除 `__pycache__`、`.DS_Store`、`tests/`、`node_modules`，并校验根目录含 `manifest.json` 与 `SKILL.md`、体积 ≤ 20 971 520 字节。
+
+`publish-to-wxmp` 额外带入 `tools/wxmp-graphics/` 的 package.json 和锁文件，不带两个仓库维护入口。打包前检查最多 200 个文件及产物、源码、锁文件摘要。修改共享的 `engine/rebuild.mjs` 后须同时运行 `node skills/publish-to-wxmp/engine/build.mjs` 和 `npm run build:wxmp-graphics`，提交两份产物及其 `.sources.json`。在解压后的 ZIP 根目录运行 `node engine/rebuild.mjs` 核对四项 OK。
 
 #### 发新版
 
@@ -162,7 +164,7 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 | `biaoti` | `skl_biaoti` | 爆款标题生成 | 0.1.1 已下架（2026-12-18 刘拾柒在网页手动操作） | 首版 0.1.0 被驳回（P1 体验卡引流、R3 来源、C1 示例数字）；code 已过时，由 `catchy-title` 接替 |
 | `catchy-title` | `skl_catchy-title` | 爆款标题生成 | 0.1.0 已上架 | 由 `biaoti` 更名而来，用法改 `/catchy-title`；纯 prompt，5 KB |
 | `wxmp-cover` | `skl_wxmp-cover` | 公众号文字封面 | 0.1.0 已上架 | 字体 / WASM 按需下载；包体 98 KB |
-| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（2026-12-18 按[修改指引](https://scys.com/skillhub/llms/skillhub-edit-guide.md)同号重提，versionId 8506 → 8653 → 8894，`status=scanning`） | 两次驳回均已修复：① S2 预览服务器未拒 `..`/符号链接、图片与封面路径未限定目录（补 3 个回归测试）；② S7/K6 上游排版引擎自带的 `markedPlantUML` 把 ```plantuml 块发往 plantuml.com，与「只渲染 mermaid、离线」声明冲突——用 `local-patches.mjs` 的 `stripPlantUML` 整段移除，README 列明全部联网点。图表字体 / WASM 按需下载；服务端文档指向 GitHub；详情页 README「字体随包」已改为首次使用时下载 |
+| `publish-to-wxmp` | `skl_publish-to-wxmp` | Markdown 一键发公众号草稿 | 0.1.0 审核中（versionId 8506 → 8653 → 8894 → 8923，同号重提，`status=scanning`） | 第三次驳回整改：锁定构建依赖与源码提交，移除包外构建入口，附两份源码行号索引和独立复核脚本。前两次驳回已修复：① S2 预览服务器未拒 `..`/符号链接、图片与封面路径未限定目录（补 3 个回归测试）；② S7/K6 上游排版引擎自带的 `markedPlantUML` 把 ```plantuml 块发往 plantuml.com，与「只渲染 mermaid、离线」声明冲突——用 `local-patches.mjs` 的 `stripPlantUML` 整段移除，README 列明全部联网点。图表字体 / WASM 按需下载；服务端文档指向 GitHub；详情页 README「字体随包」已改为首次使用时下载 |
 
 详情页：`https://scys.com/skillhub/skills/<packageId>`。审核通过后按「发布后：评论、官方反馈、共创」巡检。
 
@@ -172,7 +174,7 @@ skillhubCreateComment(packageId, content, caseNoteId, coCreationStatus, coCreati
 
 - **体验卡被判定为引流**：带二维码、「扫码即可领取」、「付费社群，谨慎加入」的致谢图，即使放在 README 末尾也会被 P1 驳回。SkillHub 版本一律不带。
 - **示例数字须有支撑**：SKILL.md 示例输出里的「4986 篇」「90%」在输入里找不到依据，被 C1/C3 驳回。示例只用输入给出的事实。
-- **包体上限 20 MB，且解压后单文件 ≤ 2 MB**：后者才是真正的约束——中文字体（8–16 MB）和 resvg.wasm（2.4 MB）都超限，预览会被拒：`MarketPackage 单文件超过大小限制`。两个微信 skill 因此改为**首次使用时按需下载**（`tools/wxmp-graphics/assets.mjs`），随包模式（GitHub 安装）行为不变。打包时 `tools/skillhub-pack.mjs` 自动排除这些文件，并把刚超限的 `diagrams.bundle.mjs` 用锁定版本的 esbuild minify。限制写在 `skillhubPublishUploadUrl` 返回的 `packagingRules.notes` 里，上传前先核对。
+- **包体上限 20 MB，且解压后单文件 ≤ 2 MB**：后者才是真正的约束——中文字体（8–16 MB）和 resvg.wasm（2.4 MB）都超限，预览会被拒：`MarketPackage 单文件超过大小限制`。两个微信 skill 因此改为**首次使用时按需下载**（`tools/wxmp-graphics/assets.mjs`），随包模式（GitHub 安装）行为不变。打包时 `tools/skillhub-pack.mjs` 自动排除这些文件，`diagrams.bundle.mjs` 改为 UTF-8 构建后低于上限，直接打包，保留模块注释。限制写在 `skillhubPublishUploadUrl` 返回的 `packagingRules.notes` 里，上传前先核对。
 - **`skillhubCreateGuide` 的 `code` 一旦发布不可改**：大小写、连字符、下划线都固定，`packageId` 由服务端生成。
 - **`selfReview` 只在 `confirm=true` 时传**：预览阶段不传；没有不符合项就不传。
 - **`skillhubPublish` 绑定最后一次预览**：预览后改了包就要重新上传、重新预览，不能直接 confirm。

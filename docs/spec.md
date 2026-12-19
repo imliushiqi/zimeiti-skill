@@ -90,7 +90,7 @@ Pele 是渲染器,不是新文章主题。主题可选 `pele` 的所有字段如
 
 ## 6. Engine 设计
 
-- `skills/publish-to-wxmp/engine/build.mjs`:npm 安装 `github:doocs/md#v2.x`,esbuild 打包 `@md/core`(含 shared 主题表,导出 `themeMap`)为单文件 ESM `skills/publish-to-wxmp/engine/engine.mjs`(含微信输出兼容层约 1.1MB),提交入库。
+- `skills/publish-to-wxmp/engine/build.mjs`:按 `engine/locks/text/` 的锁文件用 `npm ci --ignore-scripts` 安装固定提交的 doocs/md 和构建依赖,esbuild 打包 `@md/core`(含 shared 主题表,导出 `themeMap`)为单文件 ESM `skills/publish-to-wxmp/engine/engine.mjs`(含微信输出兼容层约 1.1MB),提交入库。
 - 运行时零构建:wxpush.mts 直接 import 相对路径的 bundle;安装 skill 不需要 npm install。
 - 构建入口注册本地内置主题,再由 `skills/publish-to-wxmp/engine/local-patches.mjs` 对 bundle 应用受校验的补丁:HTML 样式属性转义、可选双层标题、代码布局内联。补丁不匹配时中止,不覆盖已有产物。
 - CLI 保存 `postProcessHtml` 的结果(包含容器和引用链接),去掉微信不保留的 `<style>`;排版所需规则必须内联。

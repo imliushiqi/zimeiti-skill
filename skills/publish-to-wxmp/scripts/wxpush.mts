@@ -19,7 +19,7 @@ const HERE = import.meta.dirname;
   const { createRequire } = await import("node:module");
   if (typeof (globalThis as any).require === "undefined") (globalThis as any).require = createRequire(import.meta.url);
   const ENGINE = path.join(HERE, "..", "engine", "engine.mjs");
-if (!fs.existsSync(ENGINE)) die(`engine bundle missing: ${ENGINE} (run node engine/build.mjs)`);
+if (!fs.existsSync(ENGINE)) die(`缺少排版引擎：${ENGINE}，请重新安装完整的 Skill 包`);
 const { initRenderer, renderMarkdown, postProcessHtml, inlineWechatStyles, themeMap } = await import(
   pathToFileURL(ENGINE)
 );

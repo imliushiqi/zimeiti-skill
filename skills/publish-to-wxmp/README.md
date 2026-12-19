@@ -12,6 +12,10 @@
 
 文档中已有的 Mermaid 图表由 Pele、resvg WASM 和 Noto 简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。只渲染 `mermaid` 图块:`plantuml` 等其他图示语言的代码块按普通代码块原样保留,不会发送给任何在线渲染服务。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
+### 如何核对预构建代码（可选）
+
+[构建说明和源码索引](engine/ATTRIBUTION.md)列出了正文、图表两个 JS 文件的来源、补丁、模块行号和 SHA-256。排版和推送不会调用复核工具。仅在需要复核时，在解压后的 SkillHub 包根目录运行 `node engine/rebuild.mjs`：使用 Node 附带的 npm，按包内锁文件从 registry.npmjs.org 和 codeload.github.com 获取固定依赖，在临时目录执行锁定的 esbuild 并逐字节比对。需要联网和本机临时目录、npm 缓存的写权限，不需要管理员权限、公众号配置或文章。
+
 ### 图表字体与渲染引擎从哪里来
 
 Noto Sans CJK SC（16 MB）和 resvg WASM（2.4 MB）从 GitHub 安装时随包提供，完全离线；从生财 SkillHub 安装时受单文件大小限制不随包，**首次 `build` 含 mermaid 图块的笔记时自动下载**，两份文件都从固定版本的官方发布获取，`engine/diagram-assets/assets.manifest.json` 里锁定 SHA-256，校验不通过会拒绝使用并提示手动下载；缓存在系统临时目录下的 `skills/publish-to-wxmp/assets/`。没有图表的笔记不会下载任何东西，`doctor` 也不会。

@@ -1,0 +1,379 @@
+{
+  "sha256": "d56cfd475abb6a6f83099b23bc09fdbee8dcb0fd3532b18af8d559ea5c5cee62",
+  "inputs": {
+    "locks/graphics/package.json": "82692507d16fdcf63c3a9dd7110308558f9d822e2cc82350a86f616742fcf51f",
+    "locks/graphics/package-lock.json": "5244e97e0535bc9f0c29e92a157f94b537ed2d96f78132c1e89a4ec6b2aa5e5e",
+    "rebuild.mjs": "cfd4f6c421e4e7116fa56d3212279e3007c11a8e31fdb7bd4ff00d3e8802fc08",
+    "diagrams.mjs": "26089950f52f4b8a1816491c5127f6e90e574dfb99e870abc4f25fac87769c82"
+  },
+  "modules": {
+    "node_modules/opentype.js/dist/opentype.js": [
+      37
+    ],
+    "node_modules/picocolors/picocolors.js": [
+      12302
+    ],
+    "node_modules/postcss/lib/tokenize.js": [
+      12374
+    ],
+    "node_modules/postcss/lib/terminal-highlight.js": [
+      12589
+    ],
+    "node_modules/postcss/lib/css-syntax-error.js": [
+      12651
+    ],
+    "node_modules/postcss/lib/stringifier.js": [
+      12748
+    ],
+    "node_modules/postcss/lib/stringify.js": [
+      13052
+    ],
+    "node_modules/postcss/lib/symbols.js": [
+      13066
+    ],
+    "node_modules/postcss/lib/node.js": [
+      13075
+    ],
+    "node_modules/postcss/lib/comment.js": [
+      13455
+    ],
+    "node_modules/postcss/lib/declaration.js": [
+      13471
+    ],
+    "node_modules/postcss/lib/container.js": [
+      13493
+    ],
+    "node_modules/postcss/lib/at-rule.js": [
+      13878
+    ],
+    "node_modules/postcss/lib/document.js": [
+      13903
+    ],
+    "node_modules/nanoid/non-secure/index.cjs": [
+      13933
+    ],
+    "node_modules/source-map-js/lib/base64.js": [
+      13959
+    ],
+    "node_modules/source-map-js/lib/base64-vlq.js": [
+      14000
+    ],
+    "node_modules/source-map-js/lib/util.js": [
+      14054
+    ],
+    "node_modules/source-map-js/lib/array-set.js": [
+      14434
+    ],
+    "node_modules/source-map-js/lib/mapping-list.js": [
+      14504
+    ],
+    "node_modules/source-map-js/lib/source-map-generator.js": [
+      14543
+    ],
+    "node_modules/source-map-js/lib/binary-search.js": [
+      14835
+    ],
+    "node_modules/source-map-js/lib/quick-sort.js": [
+      14891
+    ],
+    "node_modules/source-map-js/lib/source-map-consumer.js": [
+      14948
+    ],
+    "node_modules/source-map-js/lib/source-node.js": [
+      15617
+    ],
+    "node_modules/source-map-js/source-map.js": [
+      15886
+    ],
+    "node_modules/postcss/lib/previous-map.js": [
+      15895
+    ],
+    "node_modules/postcss/lib/input.js": [
+      16015
+    ],
+    "node_modules/postcss/lib/root.js": [
+      16237
+    ],
+    "node_modules/postcss/lib/list.js": [
+      16291
+    ],
+    "node_modules/postcss/lib/rule.js": [
+      16347
+    ],
+    "node_modules/postcss/lib/fromJSON.js": [
+      16374
+    ],
+    "node_modules/postcss/lib/map-generator.js": [
+      16430
+    ],
+    "node_modules/postcss/lib/parser.js": [
+      16747
+    ],
+    "node_modules/postcss/lib/parse.js": [
+      17281
+    ],
+    "node_modules/postcss/lib/warning.js": [
+      17315
+    ],
+    "node_modules/postcss/lib/result.js": [
+      17351
+    ],
+    "node_modules/postcss/lib/warn-once.js": [
+      17390
+    ],
+    "node_modules/postcss/lib/lazy-result.js": [
+      17405
+    ],
+    "node_modules/postcss/lib/no-work-result.js": [
+      17879
+    ],
+    "node_modules/postcss/lib/processor.js": [
+      17995
+    ],
+    "node_modules/postcss/lib/postcss.js": [
+      18053
+    ],
+    "node_modules/postcss-value-parser/lib/parse.js": [
+      18141
+    ],
+    "node_modules/postcss-value-parser/lib/walk.js": [
+      18391
+    ],
+    "node_modules/postcss-value-parser/lib/stringify.js": [
+      18412
+    ],
+    "node_modules/postcss-value-parser/lib/unit.js": [
+      18455
+    ],
+    "node_modules/postcss-value-parser/lib/index.js": [
+      18542
+    ],
+    "entry.mjs": [
+      18569,
+      47255,
+      55262
+    ],
+    "node_modules/mdast-util-to-string/lib/index.js": [
+      18574
+    ],
+    "node_modules/character-entities/index.js": [
+      18611
+    ],
+    "node_modules/decode-named-character-reference/index.js": [
+      20740
+    ],
+    "node_modules/micromark-util-chunked/index.js": [
+      20746
+    ],
+    "node_modules/micromark-util-combine-extensions/index.js": [
+      20780
+    ],
+    "node_modules/micromark-util-decode-numeric-character-reference/index.js": [
+      20820
+    ],
+    "node_modules/micromark-util-normalize-identifier/index.js": [
+      20838
+    ],
+    "node_modules/micromark-util-character/index.js": [
+      20843
+    ],
+    "node_modules/micromark-factory-space/index.js": [
+      20875
+    ],
+    "node_modules/micromark/lib/initialize/content.js": [
+      20920
+    ],
+    "node_modules/micromark-util-edit-map/index.js": [
+      20970
+    ],
+    "node_modules/micromark/lib/initialize/document.js": [
+      21068
+    ],
+    "node_modules/micromark-util-classify-character/index.js": [
+      21262
+    ],
+    "node_modules/micromark-util-resolve-all/index.js": [
+      21272
+    ],
+    "node_modules/micromark-core-commonmark/lib/attention.js": [
+      21286
+    ],
+    "node_modules/micromark-core-commonmark/lib/autolink.js": [
+      21409
+    ],
+    "node_modules/micromark-core-commonmark/lib/blank-line.js": [
+      21510
+    ],
+    "node_modules/micromark-core-commonmark/lib/block-quote.js": [
+      21525
+    ],
+    "node_modules/micromark-core-commonmark/lib/character-escape.js": [
+      21583
+    ],
+    "node_modules/micromark-core-commonmark/lib/character-reference.js": [
+      21609
+    ],
+    "node_modules/micromark-core-commonmark/lib/partial-non-lazy-continuation.js": [
+      21674
+    ],
+    "node_modules/micromark-core-commonmark/lib/code-fenced.js": [
+      21696
+    ],
+    "node_modules/micromark-core-commonmark/lib/code-indented.js": [
+      21859
+    ],
+    "node_modules/micromark-core-commonmark/lib/code-text.js": [
+      21917
+    ],
+    "node_modules/micromark-util-subtokenize/lib/splice-buffer.js": [
+      22032
+    ],
+    "node_modules/micromark-util-subtokenize/index.js": [
+      22225
+    ],
+    "node_modules/micromark-core-commonmark/lib/content.js": [
+      22378
+    ],
+    "node_modules/micromark-factory-destination/index.js": [
+      22449
+    ],
+    "node_modules/micromark-factory-label/index.js": [
+      22541
+    ],
+    "node_modules/micromark-factory-title/index.js": [
+      22602
+    ],
+    "node_modules/micromark-factory-whitespace/index.js": [
+      22664
+    ],
+    "node_modules/micromark-core-commonmark/lib/definition.js": [
+      22683
+    ],
+    "node_modules/micromark-core-commonmark/lib/hard-break-escape.js": [
+      22769
+    ],
+    "node_modules/micromark-core-commonmark/lib/heading-atx.js": [
+      22790
+    ],
+    "node_modules/micromark-util-html-tag-name/index.js": [
+      22879
+    ],
+    "node_modules/micromark-core-commonmark/lib/html-flow.js": [
+      22946
+    ],
+    "node_modules/micromark-core-commonmark/lib/html-text.js": [
+      23305
+    ],
+    "node_modules/micromark-core-commonmark/lib/label-end.js": [
+      23611
+    ],
+    "node_modules/micromark-core-commonmark/lib/label-start-image.js": [
+      23837
+    ],
+    "node_modules/micromark-core-commonmark/lib/label-start-link.js": [
+      23874
+    ],
+    "node_modules/micromark-core-commonmark/lib/line-ending.js": [
+      23902
+    ],
+    "node_modules/micromark-core-commonmark/lib/thematic-break.js": [
+      23917
+    ],
+    "node_modules/micromark-core-commonmark/lib/list.js": [
+      23956
+    ],
+    "node_modules/micromark-core-commonmark/lib/setext-underline.js": [
+      24086
+    ],
+    "node_modules/micromark/lib/initialize/flow.js": [
+      24180
+    ],
+    "node_modules/micromark/lib/initialize/text.js": [
+      24218
+    ],
+    "node_modules/micromark/lib/constructs.js": [
+      24360
+    ],
+    "node_modules/micromark/lib/create-tokenizer.js": [
+      24435
+    ],
+    "node_modules/micromark/lib/parse.js": [
+      24761
+    ],
+    "node_modules/micromark/lib/postprocess.js": [
+      24787
+    ],
+    "node_modules/micromark/lib/preprocess.js": [
+      24794
+    ],
+    "node_modules/micromark-util-decode-string/index.js": [
+      24874
+    ],
+    "node_modules/unist-util-stringify-position/lib/index.js": [
+      24892
+    ],
+    "node_modules/mdast-util-from-markdown/lib/index.js": [
+      24918
+    ],
+    "node_modules/pele/dist/pele.js": [
+      25627
+    ],
+    "node_modules/parse5/dist/common/unicode.js": [
+      47258
+    ],
+    "node_modules/parse5/dist/common/error-codes.js": [
+      47349
+    ],
+    "node_modules/parse5/dist/tokenizer/preprocessor.js": [
+      47414
+    ],
+    "node_modules/parse5/dist/common/token.js": [
+      47583
+    ],
+    "node_modules/entities/dist/esm/generated/decode-data-html.js": [
+      47605
+    ],
+    "node_modules/entities/dist/esm/decode-codepoint.js": [
+      47611
+    ],
+    "node_modules/entities/dist/esm/decode.js": [
+      47665
+    ],
+    "node_modules/parse5/dist/common/html.js": [
+      48001
+    ],
+    "node_modules/parse5/dist/tokenizer/index.js": [
+      48515
+    ],
+    "node_modules/parse5/dist/parser/open-element-stack.js": [
+      51131
+    ],
+    "node_modules/parse5/dist/parser/formatting-element-list.js": [
+      51448
+    ],
+    "node_modules/parse5/dist/tree-adapters/default.js": [
+      51553
+    ],
+    "node_modules/parse5/dist/common/doctype.js": [
+      51725
+    ],
+    "node_modules/parse5/dist/common/foreign-content.js": [
+      51834
+    ],
+    "node_modules/parse5/dist/parser/index.js": [
+      52054
+    ],
+    "node_modules/entities/dist/esm/escape.js": [
+      55079
+    ],
+    "node_modules/parse5/dist/serializer/index.js": [
+      55114
+    ],
+    "node_modules/parse5/dist/index.js": [
+      55222
+    ],
+    "node_modules/postcss/lib/postcss.mjs": [
+      55234
+    ]
+  }
+}

@@ -274,6 +274,55 @@ class ReviewStandardTests(unittest.TestCase):
                     self.assertNotRegex(md.read_text(encoding="utf-8"), pattern)
 
 
+class BundleAuditTests(unittest.TestCase):
+    def test_installed_bundles_have_locked_rebuild_inputs_and_matching_digests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = subprocess.check_output(
+                ["node", "tools/skillhub-pack.mjs", "publish-to-wxmp", "--out", tmp], cwd=ROOT)
+            with zipfile.ZipFile(json.loads(output)["zip"]) as z:
+                self.assertNotIn("engine/build.mjs", z.namelist())
+                self.assertNotIn("engine/build-diagrams.mjs", z.namelist())
+                self.assertIn("engine/rebuild.mjs", z.namelist())
+                for kind, bundle, module in [("text", "engine.mjs", "md/packages/core/src/renderer/renderer-impl.ts"),
+                                             ("graphics", "diagrams.bundle.mjs", "pele/dist/pele.js")]:
+                    base = f"engine/locks/{kind}/"
+                    pkg = json.loads(z.read(base + "package.json"))
+                    lock = json.loads(z.read(base + "package-lock.json"))["packages"]
+                    self.assertEqual(lock[""]["dependencies"], pkg["dependencies"])
+                    for name, spec in pkg["dependencies"].items():
+                        if name == "md":
+                            self.assertRegex(spec, r"^https://codeload\.github\.com/doocs/md/tar\.gz/[0-9a-f]{40}$")
+                        else:
+                            self.assertRegex(spec, r"^\d+\.\d+\.\d+$")
+                    for path, entry in lock.items():
+                        if not path:
+                            continue
+                        if path == "node_modules/md":
+                            self.assertEqual(entry["resolved"], pkg["dependencies"]["md"])
+                        else:
+                            self.assertTrue(entry["resolved"].startswith("https://registry.npmjs.org/"))
+                        self.assertRegex(entry["integrity"], r"^sha512-")
+                    audit = json.loads(z.read(f"engine/{bundle}.sources.json"))
+                    data = z.read("engine/" + bundle)
+                    self.assertEqual(audit["sha256"], hashlib.sha256(data).hexdigest())
+                    self.assertIn("node_modules/" + module, audit["modules"])
+                    lines = data.decode().split("\n")
+                    self.assertFalse(re.search(r"[\u202a-\u202e\u2066-\u2069]", data.decode()))
+                    for src, starts in audit["modules"].items():
+                        self.assertTrue(starts)
+                        for line in starts:
+                            self.assertEqual(lines[line - 1], "// " + src)
+                    self.assertIn(f"locks/{kind}/package-lock.json", audit["inputs"])
+                    self.assertIn("rebuild.mjs", audit["inputs"])
+                    for path, digest in audit["inputs"].items():
+                        self.assertEqual(hashlib.sha256(z.read("engine/" + path)).hexdigest(), digest, path)
+                z.extractall(tmp)
+            for script, cwd in [("rebuild.mjs", Path(tmp) / "engine"), ("build.mjs", SKILLS / "publish-to-wxmp/engine")]:
+                result = subprocess.run(["node", script, "arbitrary-ref"], cwd=cwd, capture_output=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"no arguments", result.stderr)
+
+
 class PackageSizeTests(unittest.TestCase):
     def test_every_file_in_the_zip_is_under_the_per_file_limit(self):
         """The platform rejects the whole upload if any single unpacked file exceeds 2 MB."""
@@ -322,6 +371,7 @@ class PackageSizeTests(unittest.TestCase):
                 self.assertEqual(info["code"], skill.name)
                 with zipfile.ZipFile(info["zip"]) as zf:
                     names = zf.namelist()
+                    self.assertLessEqual(sum(not f.is_dir() for f in zf.infolist()), 200)
                     self.assertIn("manifest.json", names)
                     self.assertIn("SKILL.md", names)
                     self.assertFalse(any(n.startswith("/") or ".." in n.split("/") for n in names), "path traversal in zip")

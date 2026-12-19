@@ -1,0 +1,531 @@
+{
+  "sha256": "ccbdc1023e96d0dc0a9bb873ebf4c69fb78c05523c675c4ddb305427200d6c72",
+  "inputs": {
+    "locks/text/package.json": "25e5106e5e8b7a9d455f7654653fdbd6806de29c18abc6e1573a3f4b96e55387",
+    "locks/text/package-lock.json": "657c26a2d2a4a509098b7717750be75fa6c97289106aef0995427e0378fc63a8",
+    "rebuild.mjs": "cfd4f6c421e4e7116fa56d3212279e3007c11a8e31fdb7bd4ff00d3e8802fc08",
+    "geek-black.theme.mjs": "b76031dfaf6da8a6c5ec8ddd7f3bbe0a053e092d9b6cc864c75d41f81a1adcc6",
+    "wechat-styles.mjs": "268bac7101f890699df9e5ca5ce6e4a9d1dc7e11446841a8ef2b45bbd9fc2a63",
+    "local-patches.mjs": "fe3f3a25c50c76f7db35e52555cf33d4204b2ea4530f6a57f35cd9e6894fb1ed"
+  },
+  "modules": {
+    "node_modules/js-yaml/lib/js-yaml/common.js": [
+      37
+    ],
+    "node_modules/js-yaml/lib/js-yaml/exception.js": [
+      82
+    ],
+    "node_modules/js-yaml/lib/js-yaml/mark.js": [
+      112
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type.js": [
+      170
+    ],
+    "node_modules/js-yaml/lib/js-yaml/schema.js": [
+      229
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/str.js": [
+      317
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/seq.js": [
+      331
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/map.js": [
+      345
+    ],
+    "node_modules/js-yaml/lib/js-yaml/schema/failsafe.js": [
+      359
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/null.js": [
+      374
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/bool.js": [
+      414
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/int.js": [
+      451
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/float.js": [
+      584
+    ],
+    "node_modules/js-yaml/lib/js-yaml/schema/json.js": [
+      679
+    ],
+    "node_modules/js-yaml/lib/js-yaml/schema/core.js": [
+      698
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/timestamp.js": [
+      711
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/merge.js": [
+      772
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/binary.js": [
+      787
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/omap.js": [
+      880
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/pairs.js": [
+      917
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/set.js": [
+      955
+    ],
+    "node_modules/js-yaml/lib/js-yaml/schema/default_safe.js": [
+      982
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/js/undefined.js": [
+      1005
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/js/regexp.js": [
+      1032
+    ],
+    "node_modules/js-yaml/lib/js-yaml/type/js/function.js": [
+      1076
+    ],
+    "node_modules/js-yaml/lib/js-yaml/schema/default_full.js": [
+      1131
+    ],
+    "node_modules/js-yaml/lib/js-yaml/loader.js": [
+      1149
+    ],
+    "node_modules/js-yaml/lib/js-yaml/dumper.js": [
+      2281
+    ],
+    "node_modules/js-yaml/lib/js-yaml.js": [
+      2829
+    ],
+    "node_modules/js-yaml/index.js": [
+      2864
+    ],
+    "node_modules/front-matter/index.js": [
+      2873
+    ],
+    "node_modules/highlight.js/lib/core.js": [
+      2940
+    ],
+    "node_modules/reading-time/lib/reading-time.js": [
+      4494
+    ],
+    "node_modules/reading-time/lib/stream.js": [
+      4578
+    ],
+    "node_modules/reading-time/index.js": [
+      4614
+    ],
+    "node_modules/picocolors/picocolors.js": [
+      4622
+    ],
+    "node_modules/postcss/lib/tokenize.js": [
+      4694
+    ],
+    "node_modules/postcss/lib/terminal-highlight.js": [
+      4913
+    ],
+    "node_modules/postcss/lib/css-syntax-error.js": [
+      4975
+    ],
+    "node_modules/postcss/lib/stringifier.js": [
+      5072
+    ],
+    "node_modules/postcss/lib/stringify.js": [
+      5448
+    ],
+    "node_modules/postcss/lib/symbols.js": [
+      5531
+    ],
+    "node_modules/postcss/lib/node.js": [
+      5540
+    ],
+    "node_modules/postcss/lib/comment.js": [
+      5955
+    ],
+    "node_modules/postcss/lib/declaration.js": [
+      5971
+    ],
+    "node_modules/postcss/lib/container.js": [
+      5993
+    ],
+    "node_modules/postcss/lib/at-rule.js": [
+      6415
+    ],
+    "node_modules/postcss/lib/document.js": [
+      6440
+    ],
+    "node_modules/nanoid/non-secure/index.cjs": [
+      6470
+    ],
+    "node_modules/source-map-js/lib/base64.js": [
+      6496
+    ],
+    "node_modules/source-map-js/lib/base64-vlq.js": [
+      6537
+    ],
+    "node_modules/source-map-js/lib/util.js": [
+      6591
+    ],
+    "node_modules/source-map-js/lib/array-set.js": [
+      6971
+    ],
+    "node_modules/source-map-js/lib/mapping-list.js": [
+      7041
+    ],
+    "node_modules/source-map-js/lib/source-map-generator.js": [
+      7080
+    ],
+    "node_modules/source-map-js/lib/binary-search.js": [
+      7372
+    ],
+    "node_modules/source-map-js/lib/quick-sort.js": [
+      7428
+    ],
+    "node_modules/source-map-js/lib/source-map-consumer.js": [
+      7485
+    ],
+    "node_modules/source-map-js/lib/source-node.js": [
+      8154
+    ],
+    "node_modules/source-map-js/source-map.js": [
+      8423
+    ],
+    "node_modules/postcss/lib/previous-map.js": [
+      8432
+    ],
+    "node_modules/postcss/lib/input.js": [
+      8577
+    ],
+    "node_modules/postcss/lib/root.js": [
+      8811
+    ],
+    "node_modules/postcss/lib/list.js": [
+      8873
+    ],
+    "node_modules/postcss/lib/rule.js": [
+      8948
+    ],
+    "node_modules/postcss/lib/fromJSON.js": [
+      8975
+    ],
+    "node_modules/postcss/lib/map-generator.js": [
+      9069
+    ],
+    "node_modules/postcss/lib/parser.js": [
+      9399
+    ],
+    "node_modules/postcss/lib/parse.js": [
+      9942
+    ],
+    "node_modules/postcss/lib/warning.js": [
+      9976
+    ],
+    "node_modules/postcss/lib/result.js": [
+      10018
+    ],
+    "node_modules/postcss/lib/warn-once.js": [
+      10057
+    ],
+    "node_modules/postcss/lib/lazy-result.js": [
+      10072
+    ],
+    "node_modules/postcss/lib/no-work-result.js": [
+      10599
+    ],
+    "node_modules/postcss/lib/processor.js": [
+      10714
+    ],
+    "node_modules/postcss/lib/postcss.js": [
+      10772
+    ],
+    "node_modules/postcss-value-parser/lib/parse.js": [
+      10860
+    ],
+    "node_modules/postcss-value-parser/lib/walk.js": [
+      11110
+    ],
+    "node_modules/postcss-value-parser/lib/stringify.js": [
+      11131
+    ],
+    "node_modules/postcss-value-parser/lib/unit.js": [
+      11174
+    ],
+    "node_modules/postcss-value-parser/lib/index.js": [
+      11261
+    ],
+    "node_modules/md/packages/core/src/utils/basicHelpers.ts": [
+      11288
+    ],
+    "node_modules/md/packages/core/src/utils/initializeMermaid.ts": [
+      11296
+    ],
+    "dompurify-shim.mjs": [
+      11307
+    ],
+    "node_modules/marked/lib/marked.esm.js": [
+      11310
+    ],
+    "node_modules/md/packages/core/src/utils/markdownHelpers.ts": [
+      12718
+    ],
+    "node_modules/md/packages/core/src/utils/themeHelpers.ts": [
+      12769
+    ],
+    "node_modules/md/packages/core/src/extensions/alert.ts": [
+      12838
+    ],
+    "node_modules/md/packages/core/src/extensions/footnotes.ts": [
+      12993
+    ],
+    "node_modules/md/packages/core/src/extensions/katex.ts": [
+      13069
+    ],
+    "node_modules/md/packages/core/src/extensions/markup.ts": [
+      13205
+    ],
+    "node_modules/fflate/esm/index.mjs": [
+      13283
+    ],
+    "node_modules/md/packages/core/src/extensions/ruby.ts": [
+      13788
+    ],
+    "node_modules/md/packages/core/src/extensions/slider.ts": [
+      13868
+    ],
+    "node_modules/md/packages/core/src/extensions/toc.ts": [
+      13931
+    ],
+    "node_modules/es-toolkit/dist/_internal/globalThis.mjs": [
+      13995
+    ],
+    "node_modules/es-toolkit/dist/predicate/isPrimitive.mjs": [
+      14000
+    ],
+    "node_modules/es-toolkit/dist/predicate/isTypedArray.mjs": [
+      14005
+    ],
+    "node_modules/es-toolkit/dist/object/clone.mjs": [
+      14010
+    ],
+    "node_modules/es-toolkit/dist/predicate/isBuffer.mjs": [
+      14043
+    ],
+    "node_modules/es-toolkit/dist/compat/_internal/getSymbols.mjs": [
+      14048
+    ],
+    "node_modules/es-toolkit/dist/compat/_internal/getTag.mjs": [
+      14053
+    ],
+    "node_modules/es-toolkit/dist/compat/_internal/tags.mjs": [
+      14059
+    ],
+    "node_modules/es-toolkit/dist/object/cloneDeepWith.mjs": [
+      14083
+    ],
+    "node_modules/es-toolkit/dist/object/cloneDeep.mjs": [
+      14216
+    ],
+    "node_modules/es-toolkit/dist/predicate/isPlainObject.mjs": [
+      14221
+    ],
+    "node_modules/es-toolkit/dist/_internal/isMergeableValue.mjs": [
+      14229
+    ],
+    "node_modules/es-toolkit/dist/_internal/isUnsafeProperty.mjs": [
+      14234
+    ],
+    "node_modules/es-toolkit/dist/object/mergeWith.mjs": [
+      14239
+    ],
+    "node_modules/es-toolkit/dist/object/toMerged.mjs": [
+      14257
+    ],
+    "node_modules/md/packages/core/src/renderer/renderer-impl.ts": [
+      14266,
+      14273,
+      26819
+    ],
+    "node_modules/highlight.js/es/core.js": [
+      14269
+    ],
+    "node_modules/highlight.js/es/languages/bash.js": [
+      14276
+    ],
+    "node_modules/highlight.js/es/languages/c.js": [
+      14670
+    ],
+    "node_modules/highlight.js/es/languages/cpp.js": [
+      15027
+    ],
+    "node_modules/highlight.js/es/languages/csharp.js": [
+      15590
+    ],
+    "node_modules/highlight.js/es/languages/css.js": [
+      15993
+    ],
+    "node_modules/highlight.js/es/languages/diff.js": [
+      16941
+    ],
+    "node_modules/highlight.js/es/languages/go.js": [
+      17001
+    ],
+    "node_modules/highlight.js/es/languages/graphql.js": [
+      17160
+    ],
+    "node_modules/highlight.js/es/languages/ini.js": [
+      17230
+    ],
+    "node_modules/highlight.js/es/languages/java.js": [
+      17346
+    ],
+    "node_modules/highlight.js/es/languages/javascript.js": [
+      17613
+    ],
+    "node_modules/highlight.js/es/languages/json.js": [
+      18316
+    ],
+    "node_modules/highlight.js/es/languages/kotlin.js": [
+      18363
+    ],
+    "node_modules/highlight.js/es/languages/less.js": [
+      18620
+    ],
+    "node_modules/highlight.js/es/languages/lua.js": [
+      19649
+    ],
+    "node_modules/highlight.js/es/languages/makefile.js": [
+      19710
+    ],
+    "node_modules/highlight.js/es/languages/markdown.js": [
+      19781
+    ],
+    "node_modules/highlight.js/es/languages/objectivec.js": [
+      20012
+    ],
+    "node_modules/highlight.js/es/languages/perl.js": [
+      20255
+    ],
+    "node_modules/highlight.js/es/languages/php.js": [
+      20740
+    ],
+    "node_modules/highlight.js/es/languages/php-template.js": [
+      21347
+    ],
+    "node_modules/highlight.js/es/languages/plaintext.js": [
+      21393
+    ],
+    "node_modules/highlight.js/es/languages/python.js": [
+      21405
+    ],
+    "node_modules/highlight.js/es/languages/python-repl.js": [
+      21825
+    ],
+    "node_modules/highlight.js/es/languages/r.js": [
+      21850
+    ],
+    "node_modules/highlight.js/es/languages/ruby.js": [
+      22060
+    ],
+    "node_modules/highlight.js/es/languages/rust.js": [
+      22473
+    ],
+    "node_modules/highlight.js/es/languages/scss.js": [
+      22800
+    ],
+    "node_modules/highlight.js/es/languages/shell.js": [
+      23733
+    ],
+    "node_modules/highlight.js/es/languages/sql.js": [
+      23757
+    ],
+    "node_modules/highlight.js/es/languages/swift.js": [
+      24400
+    ],
+    "node_modules/highlight.js/es/languages/typescript.js": [
+      25289
+    ],
+    "node_modules/highlight.js/es/languages/vbnet.js": [
+      26105
+    ],
+    "node_modules/highlight.js/es/languages/wasm.js": [
+      26238
+    ],
+    "node_modules/highlight.js/es/languages/xml.js": [
+      26359
+    ],
+    "node_modules/highlight.js/es/languages/yaml.js": [
+      26578
+    ],
+    "node_modules/md/packages/core/src/utils/languages.ts": [
+      26779
+    ],
+    "node_modules/parse5/dist/common/unicode.js": [
+      27184
+    ],
+    "node_modules/parse5/dist/common/error-codes.js": [
+      27275
+    ],
+    "node_modules/parse5/dist/tokenizer/preprocessor.js": [
+      27340
+    ],
+    "node_modules/parse5/dist/common/token.js": [
+      27521
+    ],
+    "node_modules/entities/dist/decode-codepoint.js": [
+      27543
+    ],
+    "node_modules/entities/dist/generated/decode-data-html.js": [
+      27591
+    ],
+    "node_modules/entities/dist/internal/decode-data-format.js": [
+      27594
+    ],
+    "node_modules/entities/dist/decode.js": [
+      27687
+    ],
+    "node_modules/parse5/dist/common/html.js": [
+      28160
+    ],
+    "node_modules/parse5/dist/tokenizer/index.js": [
+      28671
+    ],
+    "node_modules/parse5/dist/parser/open-element-stack.js": [
+      31491
+    ],
+    "node_modules/parse5/dist/parser/formatting-element-list.js": [
+      32107
+    ],
+    "node_modules/parse5/dist/tree-adapters/default.js": [
+      32286
+    ],
+    "node_modules/parse5/dist/common/doctype.js": [
+      32491
+    ],
+    "node_modules/parse5/dist/common/foreign-content.js": [
+      32600
+    ],
+    "node_modules/parse5/dist/parser/index.js": [
+      32820
+    ],
+    "node_modules/parse5/dist/serializer/index.js": [
+      35889
+    ],
+    "node_modules/parse5/dist/index.js": [
+      35911
+    ],
+    "node_modules/postcss/lib/postcss.mjs": [
+      35923
+    ],
+    "wechat-styles.mjs": [
+      35951
+    ],
+    "node_modules/md/packages/shared/src/configs/theme.ts": [
+      36045
+    ],
+    "geek-black.theme.mjs": [
+      36539
+    ],
+    "entry.mjs": [
+      36716
+    ]
+  }
+}
