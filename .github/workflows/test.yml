@@ -27,3 +27,26 @@ jobs:
           python-version: "3.12"
       - run: npm ci
       - run: npm test
+
+  skills-on-windows:
+    # Skills support Windows users; the development suite around them (bash, python3,
+    # gunicorn, POSIX shell stubs, HOME-isolated Playwright) targets macOS/Linux.
+    # This job runs the user-facing path only: typecheck, the cover CLI and the
+    # cross-platform wxpush suite (also reached by `npm test` elsewhere).
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22.22.0"
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:cover
+      - run: node --test "skills/publish-to-wxmp/engine/tests/*.test.mjs"
+      - run: python -m unittest discover -s skills/publish-to-wxmp/engine/tests -p "test_cross_platform.py" -v

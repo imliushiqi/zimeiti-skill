@@ -12,7 +12,7 @@
 /wxmp-cover 做封面，标题用「Claude Code 实战指南」，--mode 头条
 ```
 
-生成只在本地进行：代码用实际字形轮廓绘制 SVG，再用随包的 resvg WASM 导出不透明 PNG。SVG 也保留，换机器查看不依赖系统字体。Node ≥ 22.20；使用 skill 无需 `npm install`、Chrome、API Key 或发布服务。备选文案由当前 agent 提供，不是命令再请求一个模型。
+生成只在本地进行：代码用实际字形轮廓绘制 SVG，再用随包的 resvg WASM 导出不透明 PNG。SVG 也保留，换机器查看不依赖系统字体。Node ≥ 22.20；使用 skill 无需 `npm install`、Chrome、API Key 或发布服务。macOS、Linux、Windows 均可运行，统一用 `node scripts/render.mjs` 调用。备选文案由当前 agent 提供，不是命令再请求一个模型。
 
 ## 内置主题
 
@@ -79,11 +79,11 @@ node scripts/render.mjs --theme my-coral --mode sheet --lead 'AI Agent 落地复
 - 四个颜色字段均使用 `#RRGGBB`。修改后检查 56 × 56 缩略图，确保文字在背景亮部和强调条上都清晰。
 - 只填部分字段时，与内置主题同名的配置沿用该主题的其余字段；新名称沿用内置珊瑚印刷的其余字段。旧配置请移除 `preset`。
 - 自备字体时，在主题对象中设置 `"fontWeight": 700, "fontFiles": {"700": "fonts/品牌黑体-Bold.otf"}`。`fontFiles` 会**整体替换**随包字体表，必须包含所选字重。使用已获授权的静态 OTF/TTF，文件实际字重须与键名一致，并包含所需字形；不会合成粗体或回退到系统字体。
-- 配置中的相对路径（含字体）以 `config.json` 所在目录为基准；命令行相对路径以调用目录为基准。两处均支持 `~/`。
+- 配置中的相对路径（含字体）以 `config.json` 所在目录为基准；命令行相对路径以调用目录为基准。两处均支持 `~/`（Windows 上也可写 `~\`；`~` 即 `%USERPROFILE%`）。
 
 ## 不经过 agent 直接调用 CLI
 
-在本 skill 目录执行（可用 `--help` 查看参数）：
+在本 skill 目录执行（可用 `--help` 查看参数）。示例是 bash 写法，PowerShell 可原样使用，cmd.exe 请把标题改用双引号：
 
 ```bash
 # 1. 解析当前生效配置和版式，不生成文件；字体文件在校验文案或渲染时才读取、验证

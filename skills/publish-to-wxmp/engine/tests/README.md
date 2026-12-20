@@ -28,6 +28,8 @@ BROWSER_EXECUTABLE_PATH="/absolute/path/to/google-chrome" npm test
 
 若找不到 Chrome,先核对安装位置和路径覆盖;确认缺失后报告环境阻塞,等待用户提供可用的 Chrome。不要自动安装浏览器或回退到 Playwright Chromium。
 
+完整的 `npm test`(bash、`python3`、gunicorn、Playwright)面向 macOS/Linux 开发机。三个 skill 的使用者路径另由 CI 的 `windows-latest` 作业验证:`npm run typecheck`、`npm run test:cover`、引擎 Node 单测,以及 `test_cross_platform.py`。后者在 `npm test` 中同样执行:它用安装副本走完封面 → `build` → `upload` → `push`,并以 `--no-open` 启动预览,不用符号链接、shell 桩或 `select`,所以在 Windows 原生环境也能跑。
+
 ## 覆盖边界
 
 | 文件 | 检查内容 |

@@ -11,6 +11,7 @@ import os from "node:os";
 import { parseArgs } from "node:util";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import * as yaml from "./yaml.mts";
 import { beginBuild, loadBuild, themeFingerprint } from "./artifacts.mts";
 
@@ -21,11 +22,8 @@ const HERE = import.meta.dirname;
   const ENGINE = path.join(HERE, "..", "engine", "engine.mjs");
 if (!fs.existsSync(ENGINE)) die(`engine bundle missing: ${ENGINE} (run node engine/build.mjs)`);
 const { initRenderer, renderMarkdown, postProcessHtml, inlineWechatStyles, themeMap } = await import(
-  pathToFileURL(ENGINE)
+  pathToFileURL(ENGINE).href
 );
-function pathToFileURL(p: string): string {
-  return `file://${p.split(path.sep).map(encodeURIComponent).join("/").replace(/^\/?/, "/")}`;
-}
 
 // User config, custom themes and runtime state live outside the skill installation.
 const CONFIG_DIR = path.join(os.homedir(), ".config", "skills", "publish-to-wxmp");
@@ -228,6 +226,21 @@ function checked<T>(resolve: () => T): T {
   }
 }
 
+// ---------- preview paths ----------
+// The browser asks for a URL path whatever the host separator is: forward slashes, no "." segments.
+function previewPath(ref: string): string {
+  return "/" + ref.split(/[\\/]/).filter(part => part !== ".").join("/");
+}
+
+// Opens the default browser. On Windows `start` is a cmd built-in, so cmd.exe is invoked
+// directly with fixed arguments (the URL is built from the bound address, never user text).
+function openBrowser(url: string) {
+  const [opener, args]: [string, string[]] = process.platform === "darwin" ? ["open", [url]]
+    : process.platform === "win32" ? [process.env.ComSpec || "cmd.exe", ["/c", "start", "", url]]
+    : ["xdg-open", [url]];
+  spawnSync(opener, args, { stdio: "ignore" });
+}
+
 // ---------- images ----------
 type Cache = Record<string, string>; // sha256(source bytes) -> cdn url
 function loadCache(): Cache {
@@ -339,7 +352,7 @@ function saveDrafts(d: Drafts) {
 }
 
 // ---------- preview ----------
-function preview(run: ReturnType<typeof loadBuild>, port: number, noteDir: string, watch: boolean) {
+function preview(run: ReturnType<typeof loadBuild>, port: number, noteDir: string, watch: boolean, open: boolean) {
   const { htmlPath } = run;
   const buildDir = path.dirname(htmlPath);
   const noteRoot = fs.realpathSync(noteDir);
@@ -354,7 +367,7 @@ function preview(run: ReturnType<typeof loadBuild>, port: number, noteDir: strin
       if (root !== noteRoot && !(root === buildDir && /^diagrams\/[\w.-]+\.png$/.test(src))) continue;
       const file = resolveInside(root, ref, "preview");
       if (path.extname(file).toLowerCase() === path.extname(ref).toLowerCase())
-        allowed.set("/" + path.normalize(ref), file);
+        allowed.set(previewPath(ref), file);
     } catch { /* missing, malformed or out-of-scope images stay unavailable */ }
   }
   const clients = new Set<import("node:http").ServerResponse>();
@@ -393,8 +406,7 @@ function preview(run: ReturnType<typeof loadBuild>, port: number, noteDir: strin
     if (!address || typeof address === "string") throw new Error("preview listener unavailable");
     const url = `http://${address.address}:${address.port}/`;
     console.log(`preview: ${url} (Ctrl-C to stop${watch ? ", watching for rebuilds" : ""})`);
-    const opener = process.platform === "darwin" ? "open" : "xdg-open";
-    spawnSync(opener, [url], { stdio: "ignore" });
+    if (open) openBrowser(url);
   });
   if (watch) {
     let timer: NodeJS.Timeout | undefined;
@@ -564,7 +576,7 @@ async function main() {
 
   if (cmd === "preview") {
     const port = Number(flag("port") || 8099);
-    preview(run, port, noteDir, args.includes("--watch"));
+    preview(run, port, noteDir, args.includes("--watch"), !args.includes("--no-open"));
     return;
   }
 

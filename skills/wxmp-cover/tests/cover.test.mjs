@@ -14,7 +14,8 @@ function environment(t, { standalone = false } = {}) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const tmp = path.join(dir, 'tmp');
   fs.mkdirSync(tmp);
-  const env = { ...process.env, HOME: dir, TMPDIR: tmp };
+  // HOME isolates the config on POSIX; USERPROFILE does so on Windows, where TEMP/TMP replace TMPDIR.
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
   let command = cli;
   if (standalone) {
     const installed = path.join(dir, 'installed');
@@ -80,6 +81,13 @@ test('configuration sets mode and outputDir; invocation overrides both for one r
     fs.realpathSync(path.join(dir, 'one off')),
   );
   assert.equal(fs.readFileSync(config, 'utf8'), original);
+});
+
+test('outputDir may spell the home directory with a Windows separator', t => {
+  const { dir, render, configure } = environment(t);
+  configure({ mode: '单图', outputDir: '~\\my covers' });
+  const { files } = render(...titles);
+  assert.equal(path.dirname(path.dirname(files[0].png)), path.join(dir, 'my covers'));
 });
 
 test('a named theme changes the actual PNG palette and selects a weighted font file', t => {

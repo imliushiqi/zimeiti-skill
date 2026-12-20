@@ -10,7 +10,7 @@
 npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 ```
 
-要求 Node ≥22.20,正式支持 macOS 与无桌面的 Linux。直接用 `node <skill 目录>/scripts/wxpush.mts ...` 运行。
+要求 Node ≥22.20,正式支持 macOS、Linux 与 Windows。直接用 `node <skill 目录>/scripts/wxpush.mts ...` 运行,不要 `./` 执行;Windows 上配置位于 `%USERPROFILE%\.config\skills\publish-to-wxmp\`。
 
 文档中已有的 Mermaid 图表由随包 Pele、resvg WASM 和完整简体中文字体离线渲染成 PNG,无需另装浏览器、图像工具、字体或 npm 依赖。字体/WASM 约 19 MB(未压缩),另有预构建 JS。渲染规则及失败处理见 [DIAGRAMS.md](DIAGRAMS.md)。
 
@@ -37,7 +37,7 @@ export WXMP_API_TOKEN=<与服务端 WX_TOKEN 一致>
 ```
 
 - 需要连接服务端时提供 `api_base` 或 env `WXMP_API_BASE`,其余可选;各字段与缺配置行为见 [WXPUSH.md](WXPUSH.md)。
-- 仅支持上述固定位置,不受 `XDG_CONFIG_HOME` 影响;`WXMP_CONFIG_DIR` 已移除,旧配置不读取、不回退、不自动迁移。
+- 仅支持上述固定位置,不受 `XDG_CONFIG_HOME` 影响;`WXMP_CONFIG_DIR` 已移除,旧配置不读取、不回退、不自动迁移。Windows 上 `~` 即 `%USERPROFILE%`。
 - 配置、自定义主题与运行时状态(image-cache、output、草稿登记)都在 skill 目录之外,重装/更新 skill 不会覆盖;只有运行时状态保留从旧 `.bin/` 布局迁移的行为。
 
 ## 验证

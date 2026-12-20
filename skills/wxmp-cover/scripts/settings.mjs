@@ -28,7 +28,9 @@ function readConfig() {
 function localPath(value, base, field) {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${field}: expected a local path`);
   if (value === '~') return os.homedir();
-  if (value.startsWith('~/')) return path.resolve(os.homedir(), value.slice(2));
+  // `~/` or `~\` names the user's home. Join rather than resolve: on Windows a leading
+  // separator in the remainder would reset the path to the drive root.
+  if (/^~[\\/]/.test(value)) return path.join(os.homedir(), value.slice(2));
   return path.resolve(base, value);
 }
 

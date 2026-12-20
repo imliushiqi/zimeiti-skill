@@ -28,17 +28,20 @@ const hash = (text: string) => crypto.createHash("sha256").update(text).digest("
 
 export function beginBuild(outputRoot: string, notePath: string, raw: string, out?: string) {
   fs.mkdirSync(outputRoot, { recursive: true });
-  const requested = out ? path.resolve(out) : fs.mkdtempSync(path.join(outputRoot, `${path.basename(notePath, ".md")}-`));
+  let requested = out ? path.resolve(out) : fs.mkdtempSync(path.join(outputRoot, `${path.basename(notePath, ".md")}-`));
+  // `--out` naming the `latest` pointer rebuilds the run it points to.
+  if (out && isFile(requested)) requested = pointedRun(requested);
   fs.mkdirSync(requested, { recursive: true });
   const dir = fs.realpathSync(requested);
   const article = path.join(dir, "article.md");
   if (fs.existsSync(article) && fs.realpathSync(article) === fs.realpathSync(notePath)) throw new Error("output would overwrite the source note: choose a separate --out directory");
   const record: BuildRecord = { version: 1, notePath: fs.realpathSync(notePath), sourceHash: hash(raw), state: "building", images: [] };
   saveRecord(dir, record);
+  // `latest` is a plain file naming the run: the same layout on every OS, no symlink privilege.
   const latest = path.join(outputRoot, "latest");
-  const link = `${latest}-${crypto.randomUUID()}`;
-  fs.symlinkSync(dir, link);
-  fs.renameSync(link, latest);
+  const pointer = `${latest}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(pointer, dir + "\n");
+  fs.renameSync(pointer, latest);
   return {
     dir,
     finish(article: Article, images: ImageSource[], theme: BuildTheme, metadata: unknown) {
@@ -47,6 +50,19 @@ export function beginBuild(outputRoot: string, notePath: string, raw: string, ou
       saveRecord(dir, { ...record, images, theme, state: "built" });
     },
   };
+}
+
+function isFile(p: string): boolean {
+  try { return fs.statSync(p).isFile(); } catch { return false; }
+}
+
+// A symlink left by an older build resolves through statSync; any other file must be a run pointer.
+function pointedRun(file: string): string {
+  const target = fs.readFileSync(file, "utf8").trim();
+  let isDirectory = false;
+  try { isDirectory = fs.statSync(target).isDirectory(); } catch { /* reported below */ }
+  if (!isDirectory) throw new Error(`${file} is a file, not a run pointer; --out must name a build directory`);
+  return target;
 }
 
 function writeArticle(dir: string, { markdown, html }: Article) {
@@ -64,7 +80,9 @@ export function loadBuild(outputRoot: string, notePath: string, raw: string, res
   let dir: string;
   let record: BuildRecord;
   try {
-    dir = fs.realpathSync(out ? path.resolve(out) : path.join(outputRoot, "latest"));
+    dir = out ? path.resolve(out) : path.join(outputRoot, "latest");
+    if (isFile(dir)) dir = pointedRun(dir);
+    dir = fs.realpathSync(dir);
     record = JSON.parse(fs.readFileSync(path.join(dir, "build.json"), "utf8"));
   } catch {
     throw new Error("no verifiable build: run build (and upload) first");

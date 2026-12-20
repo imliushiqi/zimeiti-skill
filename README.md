@@ -22,6 +22,8 @@ npx skills add imliushiqi/zimeiti-skill --skill publish-to-wxmp
 
 不带 `--skill` 可交互式选择。`catchy-title` 和 `wxmp-cover` 安装后即可使用。
 
+三个 skill 都可在 macOS、Linux、Windows 上使用。微信相关 skill 的脚本一律用 `node <skill 目录>/scripts/...` 运行，不要 `./` 直接执行；Windows 上没有符号链接权限时，安装命令加 `--copy`。
+
 - [wxmp-cover 主题与效果图](skills/wxmp-cover/README.md#内置主题)：默认**珊瑚印刷**，另可选杏纸藏蓝、夜幕紫、薄荷青柠、乌金。[自定义配置](skills/wxmp-cover/README.md#配置)
 - [publish-to-wxmp 配置](skills/publish-to-wxmp/README.md#配置)（需配套服务端）
 
@@ -71,3 +73,5 @@ cp docs/publish-to-rules.md skills/publish-to-wxmp/PUBLISH-RULES.md
 npm run build:wxmp-graphics
 npm test
 ```
+
+完整的 `npm test`（bash、`python3`、gunicorn、Playwright）面向 macOS/Linux 开发机，CI 在这两个平台执行同一套命令。三个 skill 的使用者路径另由 CI 的 `windows-latest` 作业验证：类型检查、封面单测和跨平台的 `wxpush` 套件（不用符号链接、shell 脚本或桌面浏览器）。

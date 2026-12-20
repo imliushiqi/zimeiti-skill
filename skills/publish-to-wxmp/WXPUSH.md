@@ -1,6 +1,6 @@
 # WXPUSH — wxmp-publisher CLI
 
-`node <skill>/scripts/wxpush.mts` — push a Markdown note into the Wechat Official Account draft box. Runs on Node ≥22.20, with no runtime npm install: prebuilt engines, WASM and a Chinese font are included in the skill. Official platforms: macOS and headless Linux.
+`node <skill>/scripts/wxpush.mts` — push a Markdown note into the Wechat Official Account draft box. Runs on Node ≥22.20, with no runtime npm install: prebuilt engines, WASM and a Chinese font are included in the skill. Official platforms: macOS, Linux and Windows — always run it with `node`, never as `./wxpush.mts`.
 
 Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由配置的 `api_base` 提供);连接受保护的服务端时设置 `WXMP_API_TOKEN`(与服务端 WX_TOKEN 一致)。`build` 无需这两项，但 PlantUML 会联网，见 [运行时联网说明](README.md#运行时联网说明)。
 
@@ -8,11 +8,11 @@ Env: `WXMP_API_BASE`(token 服务地址,如 `https://wx.example.com`,也可由�
 
 - `doctor` — preflight:排版及图表 bundle、WASM/中文字体完整性、config env、API 可达性、服务端声明的拼接封面与留言能力、主题列表。每次会话首个发布前跑。API 地址与 `push` 一样优先使用 `WXMP_API_BASE`，未设置才读配置。
 - `themes` — 列出内置主题和[自定义主题](#themes)，标注来源(`builtin` / `custom`)。
-- `build <note.md> [--theme <name>] [--out <dir>]` — markdown → 内联样式 HTML;Mermaid 图块自动经 Pele → SVG → PNG。默认在机器本地状态的 output 下创建唯一 run dir;`latest` 指向本次 run,包括失败构建(不可上传/推草稿)。指定 `--out` 时同样登记本次构建。
+- `build <note.md> [--theme <name>] [--out <dir>]` — markdown → 内联样式 HTML;Mermaid 图块自动经 Pele → SVG → PNG。默认在机器本地状态的 output 下创建唯一 run dir;`latest` 指向本次 run(记录 run 目录的普通文件,不需要符号链接权限),包括失败构建(不可上传/推草稿)。指定 `--out` 时同样登记本次构建。
 - `upload <note.md> [--out <dir>]` — 读取已完成构建中的图片引用(含生成图),上传微信 CDN(`PUT <base>/publish/img`),重写该 run 的 md/html;哈希缓存于 `~/.local/state/wxmp-publisher/image-cache.json`,幂等可重试。原笔记正文不变。
 - `push <note.md> --title <t> [--digest <d>] [--author <a>] [--source-url <u>] [--comment <off|all|fans>]` — 前提 build+upload 已完成:上传封面素材、创建草稿。打印 `media_id`。默认总是新建草稿。
 - `push <note.md> --update [--media-id <id>]` — 更新已有草稿而不是新建:调 `PUT <base>/publish/update`(微信 `draft/update`,整篇替换,media_id 不变)。`--media-id` 缺省用 `~/.local/state/wxmp-publisher/drafts.json` 里本笔记上次的 media_id;换设备或缓存丢失时手动传。创建和更新均遵循下文构建新鲜度检查。
-- `preview <note.md> [--port 8099] [--watch] [--out <dir>]` — 仅在 `127.0.0.1` 提供 `article.html`、本次构建引用的图表 PNG 和笔记目录内以相对路径引用的正文图片（PNG/JPEG/GIF/WebP/BMP）。`--watch` 时浏览器自动刷新本次构建的产物；刷新脚本仅附在预览响应中，不写入草稿。
+- `preview <note.md> [--port 8099] [--watch] [--out <dir>] [--no-open]` — 仅在 `127.0.0.1` 提供 `article.html`、本次构建引用的图表 PNG 和笔记目录内以相对路径引用的正文图片（PNG/JPEG/GIF/WebP/BMP）。启动后用系统默认浏览器打开预览；`--no-open` 只启动服务，适合无桌面、远程或自动化环境。`--watch` 时浏览器自动刷新本次构建的产物；刷新脚本仅附在预览响应中，不写入草稿。
 
 ### 构建新鲜度
 
@@ -105,6 +105,15 @@ node "<skill>/scripts/wxpush.mts" themes
 node "<skill>/scripts/wxpush.mts" build "<note.md>" --theme example-midnight
 ```
 
+Windows PowerShell 写法相同，只是建目录和复制换成本地命令：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME/.config/skills/publish-to-wxmp/themes"
+Copy-Item "<skill>/themes/example-midnight.yaml" "$HOME/.config/skills/publish-to-wxmp/themes/" -NoClobber
+node "<skill>/scripts/wxpush.mts" themes
+node "<skill>/scripts/wxpush.mts" build "<note.md>" --theme example-midnight
+```
+
 修改主题后按[构建新鲜度](#构建新鲜度)重新构建、上传和预览;图表检查步骤见 [DIAGRAMS.md](DIAGRAMS.md)。
 
 ## Conventions
@@ -112,7 +121,7 @@ node "<skill>/scripts/wxpush.mts" build "<note.md>" --theme example-midnight
 - Front-matter `wechat` 下可设 `title`、`digest`、`author`、`source_url`、`comment`；封面与留言见下文。
 - 微信限制:正文图片 <10MB PNG/JPG/GIF;封面 <2MB;title ≤64 字;digest ≤120 字——工具先本地校验再请求。
 - 路径边界：`upload` 与 `push` 读取的本地正文图片和封面须位于发布副本所在目录内，按真实路径校验，拒绝 `..`、目录外绝对路径和指向目录外的符号链接，越界即报错中止且不发请求；`preview` 只提供上述预览白名单中的文件，其他文件、越界路径与构建元数据一律返回 404。
-- 用户配置见上文;运行时状态(缓存、output、drafts)仍在 `~/.local/state/wxmp-publisher/`,可用 `WXMP_STATE_DIR` 覆盖。两者均在 skill 目录之外,重装/更新 skill 不受影响。旧 `.bin/` 中仅 `image-cache.json`、`drafts.json` 和 `output/` 在对应目标缺失时复制到状态目录,保留源文件。
+- 用户配置见上文;运行时状态(缓存、output、drafts)仍在 `~/.local/state/wxmp-publisher/`,可用 `WXMP_STATE_DIR` 覆盖。两者均在 skill 目录之外,重装/更新 skill 不受影响。旧 `.bin/` 中仅 `image-cache.json`、`drafts.json` 和 `output/` 在对应目标缺失时复制到状态目录,保留源文件。`output/latest` 是记录本次 run 目录的普通文件,Windows 不需要符号链接权限;旧版本留下的符号链接仍可读取。
 
 ### 封面
 

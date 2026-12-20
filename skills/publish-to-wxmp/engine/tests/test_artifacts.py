@@ -66,7 +66,8 @@ class CLIEnvironment(unittest.TestCase):
         self.addCleanup(self.close_api)
         self.env = {**os.environ, "WXMP_API_BASE": f"http://127.0.0.1:{self.api.server_port}",
                     "WXMP_API_TOKEN": "test-api-token", "WXMP_STATE_DIR": str(self.directory / "state"),
-                    "HOME": str(self.directory)}
+                    # The Node CLI resolves its home from HOME on POSIX and from USERPROFILE on Windows.
+                    "HOME": str(self.directory), "USERPROFILE": str(self.directory)}
 
     def install_skill(self):
         self.installed = self.directory / "installed"
@@ -85,7 +86,7 @@ class CLIEnvironment(unittest.TestCase):
         positionals = [] if command == "doctor" else [str(note or self.note)]
         result = subprocess.run(["node", str(getattr(self, "cli_path", ROOT / "scripts/wxpush.mts")), command,
                                  *positionals, *args], env=self.env,
-                                capture_output=True, text=True, timeout=30)
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         else:
@@ -94,7 +95,35 @@ class CLIEnvironment(unittest.TestCase):
 
     @property
     def run_dir(self):
-        return (self.directory / "state/output/latest").resolve()
+        latest = self.directory / "state/output/latest"
+        # Builds made before the pointer file left a symlink here.
+        if latest.is_symlink():
+            return latest.resolve()
+        return Path(latest.read_text(encoding="utf-8").strip())
+
+    def start_preview(self, note, port, *args, opener="exit 0", node_options=None):
+        # Even a regressed preview must never open the development host's browser.
+        commands = self.directory / "commands"
+        commands.mkdir(exist_ok=True)
+        for name in ("open", "xdg-open"):
+            stub = commands / name
+            stub.write_text(f"#!/bin/sh\n{opener}\n")
+            stub.chmod(0o755)
+        env = {**self.env, "PATH": f"{commands}{os.pathsep}{os.environ['PATH']}"}
+        if node_options:
+            env["NODE_OPTIONS"] = node_options
+        process = subprocess.Popen(["node", str(self.cli_path), "preview", str(note), "--port", str(port), *args],
+                                   env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1) as response:
+                    return process, response.read().decode()
+            except urllib.error.URLError:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    process.kill()
+                    self.fail("preview did not start")
+                time.sleep(0.05)
 
 
 class ArtifactTests(CLIEnvironment):
@@ -315,14 +344,49 @@ class ArtifactTests(CLIEnvironment):
         self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
         self.assertEqual(json.loads(self.requests[1][1])["content"], html)
 
-    def test_explicit_latest_alias_resolves_to_the_real_output_directory(self):
+    def test_latest_is_a_pointer_file_to_the_newest_run(self):
+        """`latest` is a plain file naming the run directory, so no symlink privilege is needed on any OS."""
+        latest = self.directory / "state/output/latest"
+        built = self.cli("build").stdout.rsplit("built: ", 1)[1].rsplit(" (theme:", 1)[0]
+        self.assertTrue(latest.is_file() and not latest.is_symlink(), "latest must be a regular pointer file")
+        self.assertEqual(Path(latest.read_text(encoding="utf-8").strip()), Path(built).parent)
+        previous = self.run_dir
+        self.cli("upload")
+        self.assertEqual(len(self.requests), 1)
+        self.cli("build")
+        self.assertNotEqual(self.run_dir, previous)
+        self.assertEqual(Path(latest.read_text(encoding="utf-8").strip()), self.run_dir)
+        self.assertTrue((previous / "article.html").is_file(), "rebuilding keeps the previous run")
+        self.cli("upload")
+        self.assertEqual(len(self.requests), 1, "the second run reuses the uploaded image")
+        self.assertTrue(Document((self.run_dir / "article.html").read_text()).first("img").attrs["src"].startswith("https://"))
+
+    def test_latest_symlink_left_by_an_older_build_is_still_consumed(self):
+        self.cli("build")
+        latest = self.directory / "state/output/latest"
+        run = self.run_dir
+        latest.unlink()
+        try:
+            latest.symlink_to(run, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        self.assertEqual(self.run_dir, run)
+        self.cli("upload")
+        self.assertEqual(len(self.requests), 1)
+
+    def test_explicit_out_naming_the_pointer_rebuilds_the_run_it_points_to(self):
         self.cli("build")
         previous = self.run_dir
         latest = self.directory / "state/output/latest"
         self.cli("build", self.note, "--out", str(latest))
-        self.assertEqual(latest.resolve(), previous)
+        self.assertEqual(self.run_dir, previous)
         self.cli("upload")
         self.assertEqual(len(self.requests), 1)
+
+    def test_explicit_out_at_a_file_that_is_no_pointer_is_refused(self):
+        result = self.cli("build", self.note, "--out", str(self.note), success=False)
+        self.assertIn("--out", result.stderr)
+        self.assertEqual(self.requests, [])
 
     def nested_note(self):
         """The note and its images live in a subdirectory; siblings are outside the note directory."""
@@ -331,28 +395,6 @@ class ArtifactTests(CLIEnvironment):
         shutil.copy(self.note, note_dir / "note.md")
         shutil.copy(self.directory / "cover.png", note_dir / "cover.png")
         return note_dir / "note.md"
-
-    def start_preview(self, note, port):
-        # Even a regressed preview must never open the development host's browser.
-        commands = self.directory / "commands"
-        commands.mkdir(exist_ok=True)
-        for name in ("open", "xdg-open"):
-            opener = commands / name
-            opener.write_text("#!/bin/sh\nexit 0\n")
-            opener.chmod(0o755)
-        process = subprocess.Popen(["node", str(self.cli_path), "preview", str(note), "--port", str(port)],
-                                   env={**self.env, "PATH": f"{commands}{os.pathsep}{os.environ['PATH']}"},
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        deadline = time.monotonic() + 10
-        while True:
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1) as response:
-                    return process, response.read().decode()
-            except urllib.error.URLError:
-                if process.poll() is not None or time.monotonic() >= deadline:
-                    process.kill()
-                    self.fail("preview did not start")
-                time.sleep(0.05)
 
     def test_preview_only_serves_the_article_diagrams_and_note_images(self):
         """The preview server refuses .., encoded traversal, malformed URLs, symlink escapes and build metadata."""
@@ -398,6 +440,50 @@ class ArtifactTests(CLIEnvironment):
             # The server is still alive and correct after the refused requests.
             with urllib.request.urlopen(base + "/", timeout=5) as response:
                 self.assertEqual(response.read().decode(), article)
+        finally:
+            process.terminate()
+            process.communicate(timeout=5)
+
+    def test_preview_serves_url_paths_whatever_the_host_separator(self):
+        """The browser asks for URL paths: nested references load even where the host separator is a backslash."""
+        note = self.nested_note()
+        (note.parent / "img").mkdir()
+        shutil.copy(note.parent / "cover.png", note.parent / "img/nested.png")
+        note.write_text("# 标题\n\n![嵌套](img/nested.png)\n\n![点斜杠](./img/nested.png)\n")
+        self.cli("build", note)
+        self.cli_path = ROOT / "scripts/wxpush.mts"
+        guard = self.directory / "host-separator.cjs"
+        # Windows path rules for exactly the relative image references the preview authorizes.
+        guard.write_text(
+            "const path = require('node:path');\n"
+            "const normalize = path.normalize;\n"
+            "path.normalize = (p) => typeof p === 'string' && !p.startsWith('/') && /\\.(png|jpe?g|gif|webp|bmp)$/i.test(p)\n"
+            "  ? path.win32.normalize(p) : normalize(p);\n", encoding="utf-8")
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        process, _ = self.start_preview(note, port, node_options=f'--require="{guard}"')
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/img/nested.png", timeout=5) as response:
+                self.assertEqual(response.read(), b"cover-bytes")
+        finally:
+            process.terminate()
+            process.communicate(timeout=5)
+
+    def test_preview_no_open_serves_without_launching_a_browser(self):
+        note = self.nested_note()
+        self.cli("build", note)
+        self.cli_path = ROOT / "scripts/wxpush.mts"
+        marker = self.directory / "commands/opened"
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        process, article = self.start_preview(note, port, "--no-open", opener=f"touch '{marker}'")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
+                self.assertEqual(response.read().decode(), article)
+            # The listener opens the browser synchronously before serving any request.
+            self.assertFalse(marker.exists(), "--no-open must not launch a browser")
         finally:
             process.terminate()
             process.communicate(timeout=5)

@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 1. 读配置确定版式与分类输入
 
-从本 skill 的实际安装目录定位 `scripts/render.mjs`（与本文件同级的 `scripts/`）；工作目录留在用户项目。下例的 `$SKILL_DIR` 替换为实际安装目录（不是预置环境变量）。
+从本 skill 的实际安装目录定位 `scripts/render.mjs`（与本文件同级的 `scripts/`）；工作目录留在用户项目。下例的 `$SKILL_DIR` 替换为实际安装目录（不是预置环境变量）。命令统一经 `node` 运行，macOS、Linux、Windows 相同；示例是 bash 写法，cmd.exe 下标题参数改用双引号。
 
 1. **先解析用户配置，确定生成头条、次条还是二者兼有**：
    ```bash
