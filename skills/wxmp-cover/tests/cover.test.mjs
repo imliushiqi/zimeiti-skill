@@ -25,7 +25,8 @@ function environment(t, { standalone = false } = {}) {
     command = path.join(installed, 'scripts/render.mjs');
     const guard = path.join(dir, 'offline.cjs');
     fs.writeFileSync(guard, "globalThis.fetch = () => { throw Error('unexpected network request'); };\n");
-    env.NODE_OPTIONS = `--require="${guard}"`;
+    // NODE_OPTIONS drops backslashes inside quoted values, so hand it forward slashes on Windows too.
+    env.NODE_OPTIONS = `--require="${guard.split(path.sep).join('/')}"`;
   }
   const run = (...args) => spawnSync(process.execPath, [command, ...args], { env, cwd: dir, encoding: 'utf8', timeout: 20000 });
   const render = (...args) => {

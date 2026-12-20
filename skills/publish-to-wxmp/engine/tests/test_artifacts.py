@@ -462,7 +462,8 @@ class ArtifactTests(CLIEnvironment):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
-        process, _ = self.start_preview(note, port, node_options=f'--require="{guard}"')
+        # NODE_OPTIONS drops backslashes inside quoted values; forward slashes work on every OS.
+        process, _ = self.start_preview(note, port, node_options=f'--require="{guard.as_posix()}"')
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/img/nested.png", timeout=5) as response:
                 self.assertEqual(response.read(), b"cover-bytes")
