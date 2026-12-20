@@ -489,38 +489,65 @@ class ArtifactTests(CLIEnvironment):
             process.terminate()
             process.communicate(timeout=5)
 
-    def test_local_images_and_covers_cannot_read_outside_the_note_directory(self):
-        """Body images and covers resolve inside the note directory; .., symlinks and outside absolute paths are refused."""
+    def outside_cover(self):
+        """An image outside the note directory, reachable by .., by an absolute path and by a symlink."""
         outside = self.directory / "outside"
         outside.mkdir()
         (outside / "leak.png").write_bytes(b"leaked-image")
         note = self.nested_note()
         (note.parent / "link.png").symlink_to(outside / "leak.png")
-        for ref in ("../outside/leak.png", "link.png", str(outside / "leak.png")):
-            with self.subTest(kind="body image", ref=ref):
+        return note, ["../outside/leak.png", "link.png", str(outside / "leak.png")]
+
+    def test_body_images_cannot_read_outside_the_note_directory(self):
+        """Body images come from the document: .., symlinks and outside absolute paths are refused."""
+        note, refs = self.outside_cover()
+        for ref in refs:
+            with self.subTest(ref=ref):
                 note.write_text(f"# 标题\n\n![配图]({ref})\n")
                 self.cli("build", note)
                 error = self.cli("upload", note, success=False).stderr
                 self.assertIn("outside the note directory", error)
         self.assertEqual(self.requests, [])
-        for field in ("cover", "cover_sheet"):
-            for ref in ("../outside/leak.png", "link.png", str(outside / "leak.png")):
+
+    def test_cover_fields_accept_any_local_path(self):
+        """Covers are named explicitly by the operator: wherever a field points, its bytes are what gets sent."""
+        note, refs = self.outside_cover()
+        leaked = "data:image/png;base64," + base64.b64encode(b"leaked-image").decode()
+        for field, key in (("cover", "cover_base64"), ("cover_sheet", "cover_sheet_base64")):
+            for ref in refs:
                 with self.subTest(field=field, ref=ref):
                     note.write_text(f"---\nwechat:\n  {field}: {ref}\n---\n# 标题\n")
                     self.cli("build", note)
                     self.cli("upload", note)
-                    error = self.cli("push", note, success=False).stderr
-                    self.assertIn(f"wechat.{field}", error)
-                    self.assertIn("outside the note directory", error)
-        # A valid lead cover with an escaping secondary cover is refused on the secondary.
+                    self.cli("push", note)
+                    self.cli("push", note, "--update")
+                    self.assertEqual([p for p, _ in self.requests], ["/health", "/publish", "/health", "/publish/update"])
+                    for _, data in [r for r in self.requests if r[0] != "/health"]:
+                        self.assertEqual(json.loads(data).get(key), leaked)
+                    self.requests.clear()
+        # A lead cover inside the directory with a secondary cover reached through a symlink.
         note.write_text("---\nwechat:\n  cover: cover.png\n  secondary_cover: link.png\n---\n# 标题\n")
         self.cli("build", note)
         self.cli("upload", note)
-        self.requests.clear()
-        error = self.cli("push", note, success=False).stderr
-        self.assertIn("wechat.secondary_cover", error)
-        self.assertIn("outside the note directory", error)
-        self.assertEqual(self.requests, [])
+        self.cli("push", note)
+        self.assertEqual(json.loads(self.requests[-1][1])["covers"], {
+            "lead": "data:image/png;base64," + base64.b64encode(b"cover-bytes").decode(), "secondary": leaked})
+
+    def test_cover_fields_still_require_a_regular_file(self):
+        note = self.nested_note()
+        (note.parent / "sub").mkdir()
+        for front, field in [("  cover: missing.png\n", "cover"), ("  cover: sub\n", "cover"),
+                             ("  cover_sheet: sub\n", "cover_sheet"),
+                             ("  cover: cover.png\n  secondary_cover: sub\n", "secondary_cover")]:
+            with self.subTest(front=front):
+                note.write_text(f"---\nwechat:\n{front}---\n# 标题\n")
+                self.cli("build", note)
+                self.cli("upload", note)
+                self.requests.clear()
+                error = self.cli("push", note, success=False).stderr
+                self.assertIn(f"wechat.{field}", error)
+                self.assertIn("file", error)
+                self.assertEqual(self.requests, [])
 
     def test_absolute_cover_under_an_aliased_note_directory(self):
         note = self.nested_note()
@@ -530,25 +557,28 @@ class ArtifactTests(CLIEnvironment):
         self.cli("upload", note)
         self.cli("push", alias / note.name, "--cover", str(alias / "cover.png"))
 
-    def test_cli_cover_flags_cannot_read_outside_the_note_directory(self):
-        outside = self.directory / "outside"
-        outside.mkdir()
-        (outside / "leak.png").write_bytes(b"leaked-image")
-        note = self.nested_note()
-        (note.parent / "link.png").symlink_to(outside / "leak.png")
+    def test_cli_cover_flags_accept_any_local_path(self):
+        """A cover passed on the command line may live anywhere: .., a symlink or an outside absolute path all send that file."""
+        note, refs = self.outside_cover()
         note.write_text("---\nwechat:\n  cover: cover.png\n---\n# 标题\n")
         self.cli("build", note)
         self.cli("upload", note)
         self.requests.clear()
-        for flags in (("--cover", "../outside/leak.png"), ("--cover", "link.png"),
-                      ("--cover-sheet", str(outside / "leak.png")),
-                      ("--cover", "cover.png", "--secondary-cover", "link.png")):
+        leaked = "data:image/png;base64," + base64.b64encode(b"leaked-image").decode()
+        for flags, key in [(("--cover", refs[0]), "cover_base64"), (("--cover-sheet", refs[2]), "cover_sheet_base64"),
+                           (("--cover", refs[1]), "cover_base64"),
+                           (("--cover", "cover.png", "--secondary-cover", refs[1]), "covers")]:
+            with self.subTest(flags=flags):
+                self.cli("push", note, *flags)
+                self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
+                self.assertEqual(json.loads(self.requests[-1][1]).get(key), leaked if key != "covers" else {
+                    "lead": "data:image/png;base64," + base64.b64encode(b"cover-bytes").decode(), "secondary": leaked})
+                self.requests.clear()
+        for flags in (("--cover", "missing.png"), ("--cover-sheet", "."), ("--cover", "cover.png", "--secondary-cover", ".")):
             with self.subTest(flags=flags):
                 error = self.cli("push", note, *flags, success=False).stderr
-                self.assertIn("outside the note directory", error)
-        self.assertEqual(self.requests, [])
-        self.cli("push", note, "--cover", "cover.png")
-        self.assertEqual([p for p, _ in self.requests], ["/health", "/publish"])
+                self.assertIn("file", error)
+                self.assertEqual(self.requests, [])
 
     def test_output_directory_cannot_overwrite_the_source_article(self):
         note = self.directory / "article.md"

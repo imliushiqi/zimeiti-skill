@@ -5,7 +5,6 @@ gunicorn, POSIX shell stubs, `select` on pipes) cannot run. It therefore uses no
 no shell scripts and no desktop browser, and it is still reached by `npm test` elsewhere.
 """
 import json
-import shutil
 import socket
 import subprocess
 import unittest
@@ -20,16 +19,18 @@ FLOW = "flowchart TD\n image[开始] --> img{发布?}\n img -- 是 --> C[草稿]
 
 class CrossPlatformTests(test_artifacts.CLIEnvironment):
     def prepare(self):
-        """A publishing copy with a wxmp-cover sheet, a Mermaid diagram and a nested image."""
+        """A publishing copy with a wxmp-cover sheet outside its directory, a Mermaid diagram and a nested image."""
         renderer = test_artifacts.ROOT.parent / "wxmp-cover/scripts/render.mjs"
         result = subprocess.run(["node", str(renderer), "--lead", "全平台发布", "--line", "全平台", "--line", "发布",
                                  "--output-dir", str(self.directory / "封面 output")],
                                 env=self.env, capture_output=True, text=True, encoding="utf-8", check=True, timeout=60)
-        shutil.copy(json.loads(result.stdout)["wechat"]["cover_sheet"], self.directory / "sheet.png")
-        (self.directory / "img").mkdir()
-        (self.directory / "img/nested.png").write_bytes(b"nested-image")
-        self.note.write_text("---\nwechat:\n  cover_sheet: sheet.png\n---\n# 全平台发布\n\n```mermaid\n"
-                             + FLOW + "\n```\n\n![嵌套](img/nested.png)\n", encoding="utf-8")
+        sheet = json.loads(result.stdout)["wechat"]["cover_sheet"]
+        self.note = note = self.directory / "notes" / "note.md"
+        note.parent.mkdir()
+        (note.parent / "img").mkdir()
+        (note.parent / "img/nested.png").write_bytes(b"nested-image")
+        note.write_text(f"---\nwechat:\n  cover_sheet: {sheet}\n---\n# 全平台发布\n\n```mermaid\n"
+                        + FLOW + "\n```\n\n![嵌套](img/nested.png)\n", encoding="utf-8")
         self.install_skill()
 
     def test_build_upload_and_push_need_no_symlinks_or_posix_tools(self):

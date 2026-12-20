@@ -55,7 +55,7 @@ node <skill 目录>/scripts/wxpush.mts doctor   # 检查依赖、服务可达性
 /publish-to-wxmp 复盘.md 用 example-midnight 主题，留言设为仅粉丝可留言
 ```
 
-使用 `wxmp-cover` 时，先把封面复制到发布副本所在目录，再通过 `wechat.cover_sheet`（或 `--cover-sheet`）直接推送拼接 PNG，头条、次条分别取左右裁区；两张独立图片和普通单封面仍受支持，详见 [WXPUSH 封面](WXPUSH.md#封面)。
+使用 `wxmp-cover` 时，直接把它的输出路径写入 `wechat.cover_sheet`（或传 `--cover-sheet`）推送拼接 PNG，不必复制进发布副本所在目录；头条、次条分别取左右裁区；两张独立图片和普通单封面仍受支持，详见 [WXPUSH 封面](WXPUSH.md#封面)。
 
 ## 自定义主题
 

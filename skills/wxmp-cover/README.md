@@ -102,7 +102,7 @@ node scripts/render.mjs --mode sheet --lead 'FDE交付' --line 'FDE' --line '交
 node scripts/render.mjs --mode sheet --theme ultraviolet --lead 'AI Agent 落地复盘' --line 'AI Agent' --line '落地复盘'
 ```
 
-这里传的是**选定的短词**而非 Markdown 路径。只做 `lead` 时只需传一次 `--lead`，只做 `secondary/single` 时只需两次 `--line`。成功渲染最终封面时 stdout 是 JSON，含实际模式、选中主题、字体、`files[].{layout,lines,svg,png}` 及 `wechat`。交给 `publish-to-wxmp` 时，先把封面复制到发布副本所在目录（或将 `--output-dir` 指到该目录），再把 `wechat` 下的封面字段写入发布副本的同名区：默认是 `cover_sheet`，不必拆图；显式指定 `--mode both` 或保留配置 `"mode": "both"` 仍交付两个路径 `cover`、`secondary_cover`。使用 `--preview-on-fail` 且标题不合格时，返回 `ok: false`、`issues` 与 `preview.{png,svg}`（默认写入系统临时目录 `wxmp-cover/preview-*`，不污染配置的正式 `outputDir`；显式传 `--output-dir` 时写入该目录）。出错时 stderr 给出原因并返回非零状态。相同字体、主题、版式与短词可重建相同的 PNG（输出路径每次不同）。
+这里传的是**选定的短词**而非 Markdown 路径。只做 `lead` 时只需传一次 `--lead`，只做 `secondary/single` 时只需两次 `--line`。成功渲染最终封面时 stdout 是 JSON，含实际模式、选中主题、字体、`files[].{layout,lines,svg,png}` 及 `wechat`。交给 `publish-to-wxmp` 时，把 `wechat` 下的封面字段写入发布副本的同名区，或直接作为 `push` 参数传入；绝对路径即可，不必复制进发布副本所在目录：默认是 `cover_sheet`，不必拆图；显式指定 `--mode both` 或保留配置 `"mode": "both"` 仍交付两个路径 `cover`、`secondary_cover`。使用 `--preview-on-fail` 且标题不合格时，返回 `ok: false`、`issues` 与 `preview.{png,svg}`（默认写入系统临时目录 `wxmp-cover/preview-*`，不污染配置的正式 `outputDir`；显式传 `--output-dir` 时写入该目录）。出错时 stderr 给出原因并返回非零状态。相同字体、主题、版式与短词可重建相同的 PNG（输出路径每次不同）。
 
 维护者：封面布局在 `scripts/layout.mjs`。修改仓库的共享 `tools/wxmp-graphics/rasterize.mjs` 或升级渲染依赖时，先在仓库根目录运行 `npm run build:wxmp-graphics` 更新两个 skill 的发行文件，再运行 `npm test`。仅验证封面可用 `npm run test:cover`。测试从 CLI 读取真实 PNG，检验安全区、强调条、主题等，不用线上的微信或生图服务。随包资产及授权见 [来源与许可](assets/licenses/SOURCES.md)。
 

@@ -28,7 +28,7 @@ BROWSER_EXECUTABLE_PATH="/absolute/path/to/google-chrome" npm test
 
 若找不到 Chrome,先核对安装位置和路径覆盖;确认缺失后报告环境阻塞,等待用户提供可用的 Chrome。不要自动安装浏览器或回退到 Playwright Chromium。
 
-完整的 `npm test`(bash、`python3`、gunicorn、Playwright)面向 macOS/Linux 开发机。三个 skill 的使用者路径另由 CI 的 `windows-latest` 作业验证:`npm run typecheck`、`npm run test:cover`、引擎 Node 单测,以及 `test_cross_platform.py`。后者在 `npm test` 中同样执行:它用安装副本走完封面 → `build` → `upload` → `push`,并以 `--no-open` 启动预览,不用符号链接、shell 桩或 `select`,所以在 Windows 原生环境也能跑。
+完整的 `npm test`(bash、`python3`、gunicorn、Playwright)面向 macOS/Linux 开发机。三个 skill 的使用者路径另由 CI 的 `windows-latest` 作业验证:`npm run typecheck`、`npm run test:cover`、引擎 Node 单测,以及 `test_cross_platform.py`。后者在 `npm test` 中同样执行:它用安装副本走完封面(位于笔记目录之外、以绝对路径引用) → `build` → `upload` → `push`,并以 `--no-open` 启动预览,不用符号链接、shell 桩或 `select`,所以在 Windows 原生环境也能跑。
 
 ## 覆盖边界
 
@@ -38,7 +38,7 @@ BROWSER_EXECUTABLE_PATH="/absolute/path/to/google-chrome" npm test
 | `test_rendering.py` | 真实 `wxpush build` 输出经 HTMLParser 解析后仍有完整样式;四个内置主题无 CSS 自定义属性或未解析的变量引用;自定义主题变量、局部覆盖、继承与嵌套回退;正文代码中的 `var(...)` 不被替换;双层标题;正文和引用间距;容器与参考链接;内联代码布局;YAML 主题继承和含引号/`&`/`<`/`>` 的字体名往返 |
 | `browser/preview.spec.mjs` | 用真实 Chrome 验证本机预览、末尾 `--watch` 参数、产物变化自动刷新及草稿 HTML 不受影响 |
 | `test_upload.py` | 真实 `build → upload` 经本地 HTTP 图片服务后,含 `&` 的图片地址仍能正确重写为 CDN 地址,且主题样式不丢失 |
-| `test_artifacts.py` | 构建归属与内容指纹、显式输出目录、重复上传、原样代码保留、模拟草稿消费同一 HTML,错误输入在网络请求前被拒绝;实际拼接封面交接、`doctor` 使用实际推送地址检查能力、旧服务拒绝拼接图时提示升级且不重试 |
+| `test_artifacts.py` | 构建归属与内容指纹、显式输出目录、重复上传、原样代码保留、模拟草稿消费同一 HTML,错误输入在网络请求前被拒绝;正文图片限定在笔记目录内而封面(副本字段与 `push` 参数)可为任意本地路径,缺失或不是普通文件仍拒绝;实际拼接封面交接、`doctor` 使用实际推送地址检查能力、旧服务拒绝拼接图时提示升级且不重试 |
 | `test_config.py` | 临时 HOME 下通过真实 CLI 验证唯一配置地址、旧路径与路径环境变量被忽略、缺配置默认值、JSON/权限错误及诊断路径;配置不迁移而旧运行状态仍复制 |
 | `test_diagrams.py` | 真实 PNG 解码与像素、中文标签/连线、代表性多类型/多图、稳定重建、图表链接转脚注、错误/资源/公式/字形限制、安装目录无 npm 包的离线成图及资产损坏诊断 |
 | `test_diagram_palette.py` | 真实安装副本中的主题发现/选择/继承、全部 `pele` 字段与稀疏系列、图内显式优先、严格校验(含无图笔记)、深色 PNG 画布与空图保护、背景敏感资产/上传缓存、旧 CLI 字节基线、独立 `example-midnight` 主题的实际 SVG/PNG 配色及正文样式 |

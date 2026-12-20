@@ -194,10 +194,11 @@ function effectiveThemeFingerprint(theme: Theme): string {
 }
 
 // ---------- path safety ----------
-// Every local file this CLI reads on behalf of a note (body images, covers and
-// anything the preview server may serve) must resolve to a regular file inside an
-// authorized root. The check runs on the real path, so `..` segments, outside
-// absolute paths and symlinks pointing outside the root are all refused.
+// Files a note refers to in its content (body images, and anything the preview
+// server may serve) must resolve to a regular file inside an authorized root. The
+// check runs on the real path, so `..` segments, outside absolute paths and
+// symlinks pointing outside the root are all refused. Covers are exempt: they are
+// named explicitly for `push`, so they only have to exist (see coverFile).
 class OutsideRootError extends Error {
   constructor(message: string) { super(message); this.name = "OutsideRootError"; }
 }
@@ -224,6 +225,18 @@ function checked<T>(resolve: () => T): T {
     if (error instanceof OutsideRootError) die(error.message);
     throw error;
   }
+}
+
+// A cover is an explicit choice for this push, not document content: it may live
+// anywhere on disk (wxmp-cover writes to the system temp dir by default).
+// Relative paths resolve against the publishing copy's directory.
+function coverFile(noteDir: string, ref: string, label: string): string {
+  const target = path.resolve(noteDir, ref);
+  let real: string;
+  try { real = fs.realpathSync(target); }
+  catch { die(`${label} requires a file: ${target}`); }
+  if (!fs.statSync(real).isFile()) die(`${label}: not a regular file: ${target}`);
+  return real;
 }
 
 // ---------- preview paths ----------
@@ -290,7 +303,7 @@ function draftCover(meta: WechatMeta, noteDir: string) {
   const { cover, secondary_cover, cover_sheet } = meta;
   const encode = (key: string, value?: string) => {
     if (!value) die(`wechat.${key} requires a file`);
-    const file = checked(() => resolveInside(noteDir, value, `wechat.${key}`));
+    const file = coverFile(noteDir, value, `wechat.${key}`);
     const { bytes, mime } = readLocalImage(file);
     if (bytes.length > 2 * 1024 * 1024) die(`cover > 2MB: ${file}`);
     return `data:${mime};base64,${bytes.toString("base64")}`;

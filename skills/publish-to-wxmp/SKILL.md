@@ -28,7 +28,7 @@ Done when: `doctor` passes.
 
 Create a unique task workspace at `<system TMP>/.skills/publish-to-wxmp/<task-id>/`, resolving system TMP with Node's `os.tmpdir()`. Store the adapted Markdown publishing copy, generated covers, and other preparation intermediates in this workspace. CLI configuration and runtime state keep their existing locations per WXPUSH.
 
-Resolve local image and cover references against the original note's directory; copy every referenced local image or cover into the task workspace and update the publishing copy to reference them relative to the workspace. Do not use paths or symlinks pointing outside the publishing copy's directory (`wxpush` refuses them). Keep the original assets in place.
+Resolve local image and cover references against the original note's directory; copy every referenced local image into the task workspace and update the publishing copy to reference them relative to the workspace. Body images must stay inside the publishing copy's directory (`wxpush` refuses paths or symlinks pointing outside it); covers may stay where they are, referenced by absolute path in the copy or passed to `push` as flags. Keep the original assets in place.
 
 Body copy stays zh-CN. Adjustments allowed beyond [shared publish-to rules](PUBLISH-RULES.md), exhaustive:
 
@@ -56,7 +56,7 @@ Done when: the user confirms the rendered article and selected cover.
 ### 4. Push to draft box
 
 - **Pre-push check**: Recheck resolved title, digest, author, source URL, and each selected cover for redaction.
-- **Cover overrides**: Pass conversation-selected cover path(s) via CLI flags (`--cover`, `--cover` + `--secondary-cover`, or `--cover-sheet`) per [WXPUSH 封面](WXPUSH.md#封面); never write overrides back to the original note or publishing copy. If a selected cover file lives outside the publishing copy's directory (for example, `wxmp-cover`'s default temporary output), copy it into the task workspace first before passing it to `push`. Replacing covers swaps the whole group unless the user explicitly keeps one slot (in which case pass both final paths). For a cover-only change, show the replacement (with slot labels) and re-confirm; reuse the unchanged uploaded article.
+- **Cover overrides**: Pass conversation-selected cover path(s) via CLI flags (`--cover`, `--cover` + `--secondary-cover`, or `--cover-sheet`) per [WXPUSH 封面](WXPUSH.md#封面); never write overrides back to the original note or publishing copy. Pass the path as-is wherever the file lives (for example, `wxmp-cover`'s default temporary output); `push` accepts any local path. Replacing covers swaps the whole group unless the user explicitly keeps one slot (in which case pass both final paths). For a cover-only change, show the replacement (with slot labels) and re-confirm; reuse the unchanged uploaded article.
 - **Create or update**: Run `push` with title/digest/author/source-url and optional `--comment <off|all|fans>` per [WXPUSH 留言](WXPUSH.md#留言). `push` always creates a new draft by default; only run `push --update` when the user asks to update an existing draft in place (if updating from a different workspace path, pass `--media-id` explicitly).
 - **Failures & uncertainty**: Fix confirmed validation or rejection errors before retrying. If the remote outcome is uncertain, stop and report in step 5 instead of pushing again automatically.
 
