@@ -299,18 +299,20 @@ async function uploadImage(bytes: Buffer, mime: string, name: string): Promise<s
 }
 
 // ---------- draft ----------
-function draftCover(meta: WechatMeta, noteDir: string) {
+function draftCover(meta: WechatMeta, noteDir: string, fromFlags = false) {
   const { cover, secondary_cover, cover_sheet } = meta;
+  // Flags and front-matter fields share the slot keys; the label names the one to fix.
+  const label = (key: string) => (fromFlags ? "--" + key.replace(/_/g, "-") : "wechat." + key);
   const encode = (key: string, value?: string) => {
-    if (!value) die(`wechat.${key} requires a file`);
-    const file = coverFile(noteDir, value, `wechat.${key}`);
+    if (!value) die(`${label(key)} requires a file`);
+    const file = coverFile(noteDir, value, label(key));
     const { bytes, mime } = readLocalImage(file);
     if (bytes.length > 2 * 1024 * 1024) die(`cover > 2MB: ${file}`);
     return `data:${mime};base64,${bytes.toString("base64")}`;
   };
   if (cover_sheet !== undefined) {
     if (cover !== undefined || secondary_cover !== undefined)
-      die("wechat.cover_sheet cannot be combined with wechat.cover or wechat.secondary_cover");
+      die(`${label("cover_sheet")} cannot be combined with ${label("cover")} or ${label("secondary_cover")}`);
     return { cover_sheet_base64: encode("cover_sheet", cover_sheet) };
   }
   if (secondary_cover !== undefined)
@@ -574,7 +576,7 @@ async function main() {
       ...(update ? { mediaId: manualMediaId || drafts[noteKey] } : {}),
       title, html, digest,
       author: push.author || meta.author || cfg.author || "",
-      cover: draftCover(push.overrides ?? meta, noteDir), sourceUrl: push["source-url"] || meta.source_url,
+      cover: draftCover(push.overrides ?? meta, noteDir, push.overrides !== undefined), sourceUrl: push["source-url"] || meta.source_url,
       comment,
     });
     drafts[noteKey] = mediaId;

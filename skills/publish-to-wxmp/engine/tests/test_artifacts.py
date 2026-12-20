@@ -547,6 +547,7 @@ class ArtifactTests(CLIEnvironment):
                 error = self.cli("push", note, success=False).stderr
                 self.assertIn(f"wechat.{field}", error)
                 self.assertIn("file", error)
+                self.assertNotIn("--cover", error)
                 self.assertEqual(self.requests, [])
 
     def test_absolute_cover_under_an_aliased_note_directory(self):
@@ -574,10 +575,24 @@ class ArtifactTests(CLIEnvironment):
                 self.assertEqual(json.loads(self.requests[-1][1]).get(key), leaked if key != "covers" else {
                     "lead": "data:image/png;base64," + base64.b64encode(b"cover-bytes").decode(), "secondary": leaked})
                 self.requests.clear()
-        for flags in (("--cover", "missing.png"), ("--cover-sheet", "."), ("--cover", "cover.png", "--secondary-cover", ".")):
+
+    def test_cli_cover_flag_errors_name_the_flag(self):
+        """An invalid flag reports the flag to fix, never the front-matter field it stands in for."""
+        note = self.nested_note()
+        note.write_text("---\nwechat:\n  cover: cover.png\n---\n# 标题\n")
+        self.cli("build", note)
+        self.cli("upload", note)
+        self.requests.clear()
+        for flags, expected in [(("--cover", "missing.png"), "--cover requires a file"),
+                                (("--cover-sheet", "."), "--cover-sheet: not a regular file"),
+                                (("--cover", "cover.png", "--secondary-cover", "."), "--secondary-cover: not a regular file"),
+                                (("--secondary-cover", "cover.png"), "--cover requires a file"),
+                                (("--cover-sheet", "cover.png", "--cover", "cover.png"),
+                                 "--cover-sheet cannot be combined with --cover or --secondary-cover")]:
             with self.subTest(flags=flags):
                 error = self.cli("push", note, *flags, success=False).stderr
-                self.assertIn("file", error)
+                self.assertIn(expected, error)
+                self.assertNotIn("wechat.", error)
                 self.assertEqual(self.requests, [])
 
     def test_output_directory_cannot_overwrite_the_source_article(self):
